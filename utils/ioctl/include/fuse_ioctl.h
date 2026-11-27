@@ -68,7 +68,7 @@ struct hmfs_pdedup_create_arg_v2 {
     struct hmfs_pdedup_create_arg_common common;
     uint64_t flags;
     uint8_t reserved[HMFS_PDEDUP_CREATE_RESERVED_NUM];
-    struct hmfs_pdedup_extent extents[]; /* map extends */
+    struct hmfs_pdedup_extent extents[]; /* map extents */
 };
 
 #define HMFS_IOC_PDEDLUP_CREATE _IOW(HMFS_IOCTL_MAGIC, HMFS_DEDUP_IOC_BASE + 8, struct hmfs_pdedup_create_arg_v1)
