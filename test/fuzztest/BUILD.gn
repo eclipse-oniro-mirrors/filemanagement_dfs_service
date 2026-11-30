@@ -44,6 +44,7 @@ group("dfs_service_fuzztest") {
       "${distributedfile_path}/test/fuzztest/distributedfiledaemonfuzztest/handleissameaccountdevice_fuzzer:HandleIsSameAccountDeviceFuzzTest",
       "${distributedfile_path}/test/fuzztest/distributedfiledaemonfuzztest/handlerequestsendfileacl_fuzzer:HandleRequestSendFileAclFuzzTest",
       "${distributedfile_path}/test/fuzztest/distributedfiledaemonfuzztest/handlegetremotecopyinfoacl_fuzzer:HandleGetRemoteCopyInfoAclFuzzTest",
+      "${distributedfile_path}/test/fuzztest/filesizeutils_fuzzer:FileSizeUtilsFuzzTest",
     ]
   }
 }
