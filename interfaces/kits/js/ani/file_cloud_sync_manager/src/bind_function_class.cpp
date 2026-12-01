@@ -39,8 +39,8 @@ static ani_status BindCloudSyncManagerMethods(ani_env *env, ani_class cls)
     std::string getLoListSign = Builder::BuildSignatureDescriptor({
         Builder::BuildClass("std.core.Array")},
         Builder::BuildClass("std.core.Array"));
-    std::string intStrSign = Builder::BuildSignatureDescriptor(
-        {Builder::BuildInt(), Builder::BuildClass("std.core.String")}, Builder::BuildInt());
+    std::string vIntStrSign = Builder::BuildSignatureDescriptor(
+        {Builder::BuildInt(), Builder::BuildClass("std.core.String")});
     std::string fSign = Builder::BuildSignatureDescriptor({Builder::BuildFunctionalObject(1, false)});
     std::string vSign = Builder::BuildSignatureDescriptor({});
     std::array methods = {
@@ -59,7 +59,7 @@ static ani_status BindCloudSyncManagerMethods(ani_env *env, ani_class cls)
             reinterpret_cast<void *>(CloudSyncManagerAni::GetBundlesLocalFilePresentStatus) },
         ani_native_function { "getDowngradeTaskStateInner", getLoListSign.c_str(),
             reinterpret_cast<void *>(CloudSyncManagerAni::GetDowngradeDownloadTaskState) },
-        ani_native_function { "triggerCloudCheckInner", intStrSign.c_str(),
+        ani_native_function { "triggerCloudCheckInner", vIntStrSign.c_str(),
             reinterpret_cast<void *>(CloudSyncManagerAni::TriggerCloudCheck) },
         ani_native_function { "onCheckTriggerInner", fSign.c_str(),
             reinterpret_cast<void *>(CloudSyncManagerAni::OnCheckTrigger) },

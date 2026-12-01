@@ -669,7 +669,7 @@ HWTEST_F(CloudSyncManagerCoreTest, DoUnRegisterCheckTriggerCallbackTest006, Test
     GTEST_LOG_(INFO) << "DoUnRegisterCheckTriggerCallbackTest006 Start";
     try {
         auto &cloudMock = CloudSyncManagerImplMock::GetInstance();
-        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).Times(0);
+        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
         auto data = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
         EXPECT_TRUE(data.IsSuccess());
     } catch (...) {

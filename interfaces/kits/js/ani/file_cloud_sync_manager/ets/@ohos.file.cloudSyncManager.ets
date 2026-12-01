@@ -267,7 +267,7 @@ export default namespace cloudSyncManager  {
         static native notifyEventChangeInner(userId: int, extraData: ExtraData): void;
         static native getBundlesLocalFilePresentStatusInner(bundleNames: Array<string>): Array<LocalFilePresentStatus>;
         static native getDowngradeTaskStateInner(bundleNames: Array<string>): Array<DownloadProgress>;
-        static native triggerCloudCheckInner(userId: int, bundleName: string): int;
+        static native triggerCloudCheckInner(userId: int, bundleName: string): void;
         static native onCheckTriggerInner(callback: Callback<CheckTriggerInfo>): void;
         static native offCheckTriggerInner(): void;
     };
@@ -526,17 +526,18 @@ export default namespace cloudSyncManager  {
         });
     }
 
-    export function triggerCloudCheck(userId: int, bundleName: string): Promise<int> {
-        return new Promise<int>((resolve: (result: int) => void,
+    export function triggerCloudCheck(userId: int, bundleName: string): Promise<void> {
+        return new Promise<void>((resolve: (result: undefined) => void,
             reject: (e: BusinessError) => void): void => {
             let promise = taskpool.execute((
                 userId: int,
                 bundleName: string
             ): int => {
-                return StaticFunction.triggerCloudCheckInner(userId, bundleName);
+                StaticFunction.triggerCloudCheckInner(userId, bundleName);
+                return 0;
             }, userId, bundleName);
-            promise.then<void, void>((ret: Any): void => {
-                resolve(ret as int);
+            promise.then<void, void>((): void => {
+                resolve(undefined);
             }, (e: Error): void => {
                 reject(e as BusinessError<void>);
             });

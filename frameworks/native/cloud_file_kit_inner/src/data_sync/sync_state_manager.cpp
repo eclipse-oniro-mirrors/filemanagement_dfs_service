@@ -52,7 +52,8 @@ bool SyncStateManager::CheckAndSetPending(bool forceFlag, SyncTriggerType trigge
     }
     if (forceFlag) {
         nextAction_ = Action::FORCE_START;
-    } else if (triggerType == SyncTriggerType::TASK_TRIGGER) {
+    } else if (triggerType == SyncTriggerType::TASK_TRIGGER ||
+               triggerType == SyncTriggerType::MANUAL_TRIGGER) {
         nextAction_ = Action::CHECK;
     } else {
         nextAction_ = Action::START;

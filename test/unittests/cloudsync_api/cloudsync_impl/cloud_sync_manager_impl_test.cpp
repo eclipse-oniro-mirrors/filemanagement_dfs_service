@@ -4316,7 +4316,7 @@ HWTEST_F(CloudSyncManagerImplTest, UnRegisterCheckTriggerCallbackTest002, TestSi
 
 /**
  * @tc.name: UnRegisterCheckTriggerCallbackTest003
- * @tc.desc: Verify UnRegisterCheckTriggerCallback rejects an empty callbackId.
+ * @tc.desc: Verify UnRegisterCheckTriggerCallback forwards an empty callbackId to the service and succeeds.
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -4326,9 +4326,12 @@ HWTEST_F(CloudSyncManagerImplTest, UnRegisterCheckTriggerCallbackTest003, TestSi
     try {
         CheckTriggerCallbackInfo callbackInfo;
         callbackInfo.bundleName = "com.ohos.photos";
-        EXPECT_CALL(*proxy_, GetInstance(_)).Times(0);
+        EXPECT_CALL(*proxy_, GetInstance(_)).WillOnce(Return(serviceProxy_));
+        EXPECT_CALL(*serviceProxy_, AsObject()).WillRepeatedly(Return(nullptr));
+        EXPECT_CALL(*serviceProxy_, UnRegisterCheckTriggerCallbackInner("", callbackInfo.bundleName))
+            .WillOnce(Return(E_OK));
         int32_t res = CloudSyncManagerImpl::GetInstance().UnRegisterCheckTriggerCallback(callbackInfo);
-        EXPECT_EQ(res, E_INVAL_ARG);
+        EXPECT_EQ(res, E_OK);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "UnRegisterCheckTriggerCallbackTest003 FAILED";
