@@ -41,6 +41,7 @@ constexpr uint8_t MODE_OMIT_USERID = 1;
 constexpr uint8_t MODE_OMIT_BUNDLENAME = 2;
 constexpr uint8_t MODE_EMPTY_BUNDLENAME = 3;
 constexpr uint8_t MODE_COUNT = 4;
+constexpr uint8_t EIGHT = 8;
 
 #ifdef CONFIG_IPC_SINGLE
 using namespace IPC_SINGLE;
@@ -183,7 +184,7 @@ void HandleUMountDisShareFileFuzzTest(std::shared_ptr<DaemonStub> daemonStubPtr,
     if (!bundleName.empty()) {
         // Derive a userId from the tail of the string so corpus stays stable.
         userId = static_cast<int32_t>(static_cast<uint8_t>(bundleName.back())) |
-                 (static_cast<int32_t>(static_cast<uint8_t>(bundleName.front())) << 8);
+                 (static_cast<int32_t>(static_cast<uint8_t>(bundleName.front())) << EIGHT);
     }
 
     uint32_t code =

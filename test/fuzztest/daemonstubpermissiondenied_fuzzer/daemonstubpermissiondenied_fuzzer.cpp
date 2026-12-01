@@ -209,14 +209,6 @@ static const std::vector<CodeEntry> &GetCodeTable()
     return kTable;
 }
 
-// MODE_ALL_DENIED: IsLocalCalling=true, GetDCallingUid=0, GetCallingAppUid=0, CheckCallerPermission=false
-//         Covers: 135-136, 154-155, 258, 291, 340, 379, 454-455, 484-485, 514-515, 556-557,
-//                 600-601, 624-625, 643-644
-// MODE_SECOND_TIER_DENIED: IsLocalCalling=true, GetDCallingUid=DFS_UID, GetCallingAppUid=DATA_UID, CheckCallerPermission=false
-//         Covers: second-tier permission denials 458-459, 488-489, 518-519
-// MODE_NON_LOCAL: IsLocalCalling=false → covers 119-120 (E_ALLOW_LOCAL_CALL_ONLY) for non-remote-allowed codes
-//         (still calls remote-allowed codes which reach uid denial at 258, 291, 340, 379)
-// MODE_SKIP_INTERFACE_TOKEN: Skip interface token → covers line 110 (DFS_DAEMON_DESCRIPTOR_IS_EMPTY)
 static void ApplyMode(uint8_t mode)
 {
     switch (mode % MODE_COUNT) {

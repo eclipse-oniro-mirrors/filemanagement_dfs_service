@@ -75,8 +75,7 @@ struct BaseEntry {
     const char *path;
 };
 
-static const BaseEntry BASES[] =
-{
+static const BaseEntry BASES[] = {
     {FUZZ_EMPTY_DIR},
     {FUZZ_FILE_DIR},
     {FUZZ_FILE_IN_DIR},
@@ -87,8 +86,7 @@ static const BaseEntry BASES[] =
     {""},
 };
 
-static const char *TOKENS[] =
-{
+static const char *g_tokens[] = {
     "../",
     "/..",
     "%2e",
@@ -146,9 +144,9 @@ void EnsureFuzzFixture()
 
 std::string BuildUri(FuzzedDataProvider &p)
 {
-    constexpr size_t BASE_COUNT = sizeof(BASES) / sizeof(BASES[0]);
-    constexpr size_t TOKEN_COUNT = sizeof(TOKENS) / sizeof(TOKENS[0]);
-    uint8_t baseIdx = p.ConsumeIntegral<uint8_t>() % BASE_COUNT;
+    constexpr size_t baseCount = sizeof(BASES) / sizeof(BASES[0]);
+    constexpr size_t tokenCount = sizeof(g_tokens) / sizeof(g_tokens[0]);
+    uint8_t baseIdx = p.ConsumeIntegral<uint8_t>() % baseCount;
     std::string uri = BASES[baseIdx].path;
 
     uint8_t mods = p.ConsumeIntegral<uint8_t>();
@@ -168,8 +166,8 @@ std::string BuildUri(FuzzedDataProvider &p)
         uri = std::string("%252e%252e%252f") + uri;
     }
     if (mods & MOD_APPEND_TOKEN) {
-        uint8_t ti = p.ConsumeIntegral<uint8_t>() % TOKEN_COUNT;
-        uri += TOKENS[ti];
+        uint8_t ti = p.ConsumeIntegral<uint8_t>() % tokenCount;
+        uri += g_tokens[ti];
     }
     return uri;
 }
