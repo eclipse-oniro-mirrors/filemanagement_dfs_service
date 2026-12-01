@@ -32,6 +32,15 @@
 
 namespace OHOS {
 constexpr pid_t APPUID = 1009;
+constexpr size_t MAX_PARCEL_CAPACITY = 128 * 1024 * 1024;
+constexpr size_t MAX_SAMPLE_COUNT = 8;
+
+constexpr uint8_t MODE_RAW_DATA = 0;
+constexpr uint8_t MODE_BUFFER = 1;
+constexpr uint8_t MODE_NO_DATA = 2;
+constexpr uint8_t MODE_VALID_PARCEL = 3;
+constexpr uint8_t MODE_COUNT = 4;
+
 #ifdef CONFIG_IPC_SINGLE
 using namespace IPC_SINGLE;
 #endif
@@ -65,7 +74,7 @@ void ReadBatchUrisFuzzTest(const uint8_t *data, size_t size)
     std::vector<uint8_t> rawBytes = provider.ConsumeRemainingBytes<uint8_t>();
 
     MessageParcel parcel;
-    parcel.SetMaxCapacity(128 * 1024 * 1024);
+    parcel.SetMaxCapacity(MAX_PARCEL_CAPACITY);
     parcel.WriteUint32(uriSize);
     parcel.WriteInt32(rawSize);
 
@@ -74,30 +83,30 @@ void ReadBatchUrisFuzzTest(const uint8_t *data, size_t size)
         if (writeLen > rawBytes.size()) {
             writeLen = rawBytes.size();
         }
-        switch (mode % 4) {
-            case 0:
+        switch (mode % MODE_COUNT) {
+            case MODE_RAW_DATA:
                 // WriteRawData → ReadRawData returns non-null pointer to
                 // arbitrary bytes → ParseFrom fails → covers lines 109-110
                 if (writeLen > 0) {
                     parcel.WriteRawData(rawBytes.data(), writeLen);
                 }
                 break;
-            case 1:
+            case MODE_BUFFER:
                 // WriteBuffer → ReadRawData likely returns null (wrong section)
                 // → GetData fails at null-data check (lines 70-72)
                 if (writeLen > 0) {
                     parcel.WriteBuffer(rawBytes.data(), writeLen);
                 }
                 break;
-            case 2:
+            case MODE_NO_DATA:
                 // No raw data written → ReadRawData returns null
                 break;
-            case 3: {
+            case MODE_VALID_PARCEL: {
                 // Write a valid parcel as raw data → ParseFrom succeeds
                 // → ReadStringVector runs → may match uriSize or not
                 MessageParcel tmp;
                 std::vector<std::string> sample;
-                for (size_t i = 0; i < rawBytes.size() % 8; i++) {
+                for (size_t i = 0; i < rawBytes.size() % MAX_SAMPLE_COUNT; i++) {
                     sample.emplace_back(std::to_string(i));
                 }
                 tmp.WriteStringVector(sample);

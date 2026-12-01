@@ -38,6 +38,12 @@ constexpr pid_t DFS_UID = 1009;
 constexpr int32_t DATA_UID = 3012;
 constexpr pid_t INVALID_UID = 0;
 
+constexpr uint8_t MODE_ALL_DENIED = 0;
+constexpr uint8_t MODE_SECOND_TIER_DENIED = 1;
+constexpr uint8_t MODE_NON_LOCAL = 2;
+constexpr uint8_t MODE_SKIP_INTERFACE_TOKEN = 3;
+constexpr uint8_t MODE_COUNT = 4;
+
 // Mode-controlled IPC state. Toggled per fuzz invocation based on fuzz input.
 bool g_isLocalCalling = true;
 pid_t g_dcallingUid = INVALID_UID;
@@ -203,36 +209,36 @@ static const std::vector<CodeEntry> &GetCodeTable()
     return kTable;
 }
 
-// Mode 0: IsLocalCalling=true, GetDCallingUid=0, GetCallingAppUid=0, CheckCallerPermission=false
+// MODE_ALL_DENIED: IsLocalCalling=true, GetDCallingUid=0, GetCallingAppUid=0, CheckCallerPermission=false
 //         Covers: 135-136, 154-155, 258, 291, 340, 379, 454-455, 484-485, 514-515, 556-557,
 //                 600-601, 624-625, 643-644
-// Mode 1: IsLocalCalling=true, GetDCallingUid=DFS_UID, GetCallingAppUid=DATA_UID, CheckCallerPermission=false
+// MODE_SECOND_TIER_DENIED: IsLocalCalling=true, GetDCallingUid=DFS_UID, GetCallingAppUid=DATA_UID, CheckCallerPermission=false
 //         Covers: second-tier permission denials 458-459, 488-489, 518-519
-// Mode 2: IsLocalCalling=false → covers 119-120 (E_ALLOW_LOCAL_CALL_ONLY) for non-remote-allowed codes
+// MODE_NON_LOCAL: IsLocalCalling=false → covers 119-120 (E_ALLOW_LOCAL_CALL_ONLY) for non-remote-allowed codes
 //         (still calls remote-allowed codes which reach uid denial at 258, 291, 340, 379)
-// Mode 3: Skip interface token → covers line 110 (DFS_DAEMON_DESCRIPTOR_IS_EMPTY)
+// MODE_SKIP_INTERFACE_TOKEN: Skip interface token → covers line 110 (DFS_DAEMON_DESCRIPTOR_IS_EMPTY)
 static void ApplyMode(uint8_t mode)
 {
-    switch (mode % 4) {
-        case 0:
+    switch (mode % MODE_COUNT) {
+        case MODE_ALL_DENIED:
             g_isLocalCalling = true;
             g_dcallingUid = INVALID_UID;
             g_callingAppUid = INVALID_UID;
             g_checkCallerPermission = false;
             break;
-        case 1:
+        case MODE_SECOND_TIER_DENIED:
             g_isLocalCalling = true;
             g_dcallingUid = DFS_UID;
             g_callingAppUid = DATA_UID;
             g_checkCallerPermission = false;
             break;
-        case 2:
+        case MODE_NON_LOCAL:
             g_isLocalCalling = false;
             g_dcallingUid = INVALID_UID;
             g_callingAppUid = INVALID_UID;
             g_checkCallerPermission = false;
             break;
-        case 3:
+        case MODE_SKIP_INTERFACE_TOKEN:
             g_isLocalCalling = true;
             g_dcallingUid = DFS_UID;
             g_callingAppUid = DATA_UID;
@@ -263,7 +269,7 @@ void DaemonStubPermissionDeniedFuzzTest(std::shared_ptr<DaemonStub> daemonStubPt
     MessageParcel reply;
     MessageOption option;
 
-    if (mode % 4 == 3) {
+    if (mode % MODE_COUNT == MODE_SKIP_INTERFACE_TOKEN) {
         // Skip interface token intentionally → covers line 110
     } else {
         datas.WriteInterfaceToken(DaemonStub::GetDescriptor());

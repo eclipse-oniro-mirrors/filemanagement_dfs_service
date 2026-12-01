@@ -47,11 +47,36 @@ constexpr const char *FUZZ_MISSING = "/data/test/fuzz_size_root/missing_path";
 constexpr mode_t DIR_MODE = 0755;
 constexpr mode_t FILE_MODE = 0644;
 
+constexpr uint8_t MOD_PREPEND_FILE_SCHEME = 0x1;
+constexpr uint8_t MOD_APPEND_NETWORKID = 0x2;
+constexpr uint8_t MOD_APPEND_DOTDOT_SLASH = 0x4;
+constexpr uint8_t MOD_PREPEND_ENCODED_DOTDOT = 0x8;
+constexpr uint8_t MOD_PREPEND_DOUBLE_ENCODED_DOTDOT = 0x10;
+constexpr uint8_t MOD_APPEND_TOKEN = 0x20;
+
+constexpr uint8_t OP_GET_SIZE = 0;
+constexpr uint8_t OP_IS_DIRECTORY_BY_URI = 1;
+constexpr uint8_t OP_FILTER_FUNC = 2;
+constexpr uint8_t OP_DELETER = 3;
+constexpr uint8_t OP_GET_DIR_NAME_LIST = 4;
+constexpr uint8_t OP_GET_FILE_SIZE = 5;
+constexpr uint8_t OP_GET_DIR_SIZE = 6;
+constexpr uint8_t OP_IS_FILE = 7;
+constexpr uint8_t OP_IS_DIRECTORY_BY_PATH = 8;
+constexpr uint8_t OP_GET_PATH_FROM_URI = 9;
+constexpr uint8_t OP_GET_REAL_PATH = 10;
+constexpr uint8_t OP_GET_REAL_URI = 11;
+constexpr uint8_t OP_COUNT = 12;
+
+constexpr size_t NAMELIST_CAPACITY = 2;
+constexpr int32_t NAMELIST_DIRENT_NUM = 2;
+
 struct BaseEntry {
     const char *path;
 };
 
-static const BaseEntry BASES[] = {
+static const BaseEntry BASES[] =
+{
     {FUZZ_EMPTY_DIR},
     {FUZZ_FILE_DIR},
     {FUZZ_FILE_IN_DIR},
@@ -62,7 +87,8 @@ static const BaseEntry BASES[] = {
     {""},
 };
 
-static const char *TOKENS[] = {
+static const char *TOKENS[] =
+{
     "../",
     "/..",
     "%2e",
@@ -120,27 +146,29 @@ void EnsureFuzzFixture()
 
 std::string BuildUri(FuzzedDataProvider &p)
 {
-    uint8_t baseIdx = p.ConsumeIntegral<uint8_t>() % (sizeof(BASES) / sizeof(BASES[0]));
+    constexpr size_t BASE_COUNT = sizeof(BASES) / sizeof(BASES[0]);
+    constexpr size_t TOKEN_COUNT = sizeof(TOKENS) / sizeof(TOKENS[0]);
+    uint8_t baseIdx = p.ConsumeIntegral<uint8_t>() % BASE_COUNT;
     std::string uri = BASES[baseIdx].path;
 
     uint8_t mods = p.ConsumeIntegral<uint8_t>();
-    if (mods & 0x1) {
+    if (mods & MOD_PREPEND_FILE_SCHEME) {
         uri = std::string("file://") + uri;
     }
-    if (mods & 0x2) {
+    if (mods & MOD_APPEND_NETWORKID) {
         uri += "?networkid=abc";
     }
-    if (mods & 0x4) {
+    if (mods & MOD_APPEND_DOTDOT_SLASH) {
         uri += "/../";
     }
-    if (mods & 0x8) {
+    if (mods & MOD_PREPEND_ENCODED_DOTDOT) {
         uri = std::string("%2e%2e%2f") + uri;
     }
-    if (mods & 0x10) {
+    if (mods & MOD_PREPEND_DOUBLE_ENCODED_DOTDOT) {
         uri = std::string("%252e%252e%252f") + uri;
     }
-    if (mods & 0x20) {
-        uint8_t ti = p.ConsumeIntegral<uint8_t>() % (sizeof(TOKENS) / sizeof(TOKENS[0]));
+    if (mods & MOD_APPEND_TOKEN) {
+        uint8_t ti = p.ConsumeIntegral<uint8_t>() % TOKEN_COUNT;
         uri += TOKENS[ti];
     }
     return uri;
@@ -148,7 +176,8 @@ std::string BuildUri(FuzzedDataProvider &p)
 
 std::string BuildPath(FuzzedDataProvider &p)
 {
-    uint8_t baseIdx = p.ConsumeIntegral<uint8_t>() % (sizeof(BASES) / sizeof(BASES[0]));
+    constexpr size_t BASE_COUNT = sizeof(BASES) / sizeof(BASES[0]);
+    uint8_t baseIdx = p.ConsumeIntegral<uint8_t>() % BASE_COUNT;
     return BASES[baseIdx].path;
 }
 
@@ -196,7 +225,7 @@ void FuzzDeleter(FuzzedDataProvider &p)
     if (arg == nullptr) {
         return;
     }
-    arg->namelist = static_cast<struct dirent **>(calloc(2, sizeof(struct dirent *)));
+    arg->namelist = static_cast<struct dirent **>(calloc(NAMELIST_CAPACITY, sizeof(struct dirent *)));
     if (arg->namelist == nullptr) {
         delete arg;
         return;
@@ -212,7 +241,7 @@ void FuzzDeleter(FuzzedDataProvider &p)
             arg->namelist[0]->d_name[copyLen] = '\0';
         }
     }
-    arg->direntNum = 2;
+    arg->direntNum = NAMELIST_DIRENT_NUM;
     FileSizeUtils::Deleter(arg);
 }
 
@@ -280,41 +309,41 @@ void DoFuzz(const uint8_t *data, size_t size)
     FuzzedDataProvider provider(data, size);
     uint8_t op = provider.ConsumeIntegral<uint8_t>();
 
-    switch (op % 12) {
-        case 0:
+    switch (op % OP_COUNT) {
+        case OP_GET_SIZE:
             FuzzGetSize(provider);
             break;
-        case 1:
+        case OP_IS_DIRECTORY_BY_URI:
             FuzzIsDirectoryByUri(provider);
             break;
-        case 2:
+        case OP_FILTER_FUNC:
             FuzzFilterFunc(provider);
             break;
-        case 3:
+        case OP_DELETER:
             FuzzDeleter(provider);
             break;
-        case 4:
+        case OP_GET_DIR_NAME_LIST:
             FuzzGetDirNameList(provider);
             break;
-        case 5:
+        case OP_GET_FILE_SIZE:
             FuzzGetFileSize(provider);
             break;
-        case 6:
+        case OP_GET_DIR_SIZE:
             FuzzGetDirSize(provider);
             break;
-        case 7:
+        case OP_IS_FILE:
             FuzzIsFile(provider);
             break;
-        case 8:
+        case OP_IS_DIRECTORY_BY_PATH:
             FuzzIsDirectoryByPath(provider);
             break;
-        case 9:
+        case OP_GET_PATH_FROM_URI:
             FuzzGetPathFromUri(provider);
             break;
-        case 10:
+        case OP_GET_REAL_PATH:
             FuzzGetRealPath(provider);
             break;
-        case 11:
+        case OP_GET_REAL_URI:
             FuzzGetRealUri(provider);
             break;
         default:

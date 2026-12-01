@@ -35,6 +35,13 @@
 
 namespace OHOS {
 constexpr pid_t APPUID = 1009;
+
+constexpr uint8_t MODE_HAPPY_PATH = 0;
+constexpr uint8_t MODE_OMIT_USERID = 1;
+constexpr uint8_t MODE_OMIT_BUNDLENAME = 2;
+constexpr uint8_t MODE_EMPTY_BUNDLENAME = 3;
+constexpr uint8_t MODE_COUNT = 4;
+
 #ifdef CONFIG_IPC_SINGLE
 using namespace IPC_SINGLE;
 #endif
@@ -166,10 +173,10 @@ void HandleUMountDisShareFileFuzzTest(std::shared_ptr<DaemonStub> daemonStubPtr,
         return;
     }
     FuzzedDataProvider provider(data, size);
-    // mode 0: write bundleName + userId (happy path, covers 744-749, 755-761)
-    // mode 1: omit userId (covers 751-753 read-fail branch)
-    // mode 2: omit bundleName (covers 746-748 read-fail branch)
-    // mode 3: empty bundleName string
+    // MODE_HAPPY_PATH: write bundleName + userId (covers 744-749, 755-761)
+    // MODE_OMIT_USERID: omit userId (covers 751-753 read-fail branch)
+    // MODE_OMIT_BUNDLENAME: omit bundleName (covers 746-748 read-fail branch)
+    // MODE_EMPTY_BUNDLENAME: empty bundleName string
     uint8_t mode = provider.ConsumeIntegral<uint8_t>();
     std::string bundleName = provider.ConsumeRemainingBytesAsString();
     int32_t userId = 0;
@@ -186,21 +193,21 @@ void HandleUMountDisShareFileFuzzTest(std::shared_ptr<DaemonStub> daemonStubPtr,
     MessageOption option;
 
     datas.WriteInterfaceToken(DaemonStub::GetDescriptor());
-    switch (mode % 4) {
-        case 0:
+    switch (mode % MODE_COUNT) {
+        case MODE_HAPPY_PATH:
             datas.WriteString(bundleName);
             datas.WriteInt32(userId);
             break;
-        case 1:
+        case MODE_OMIT_USERID:
             // Skip writing userId → ReadInt32 fails → lines 751-753
             if (!bundleName.empty()) {
                 datas.WriteString(bundleName);
             }
             break;
-        case 2:
+        case MODE_OMIT_BUNDLENAME:
             // Skip writing bundleName → ReadString fails → lines 746-748
             break;
-        case 3:
+        case MODE_EMPTY_BUNDLENAME:
             datas.WriteString("");
             datas.WriteInt32(userId);
             break;
