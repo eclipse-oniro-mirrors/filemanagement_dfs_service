@@ -26,6 +26,7 @@
 #include "daemon_stub.h"
 #include "dfs_error.h"
 #include "distributed_file_daemon_ipc_interface_code.h"
+#include "dfsu_access_token_helper.h"
 #include "ipc_skeleton.h"
 #include "message_option.h"
 #include "message_parcel.h"

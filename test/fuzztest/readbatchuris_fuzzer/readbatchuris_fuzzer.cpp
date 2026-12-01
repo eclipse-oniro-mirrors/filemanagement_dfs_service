@@ -101,7 +101,7 @@ void ReadBatchUrisFuzzTest(const uint8_t *data, size_t size)
                     sample.emplace_back(std::to_string(i));
                 }
                 tmp.WriteStringVector(sample);
-                parcel.WriteRawData(tmp.GetData(), tmp.GetDataSize());
+                parcel.WriteRawData(reinterpret_cast<const void *>(tmp.GetData()), tmp.GetDataSize());
                 break;
             }
             default:
