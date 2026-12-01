@@ -45,6 +45,9 @@ group("dfs_service_fuzztest") {
       "${distributedfile_path}/test/fuzztest/distributedfiledaemonfuzztest/handlerequestsendfileacl_fuzzer:HandleRequestSendFileAclFuzzTest",
       "${distributedfile_path}/test/fuzztest/distributedfiledaemonfuzztest/handlegetremotecopyinfoacl_fuzzer:HandleGetRemoteCopyInfoAclFuzzTest",
       "${distributedfile_path}/test/fuzztest/filesizeutils_fuzzer:FileSizeUtilsFuzzTest",
+      "${distributedfile_path}/test/fuzztest/readbatchuris_fuzzer:ReadBatchUrisFuzzTest",
+      "${distributedfile_path}/test/fuzztest/handleumountdissharefile_fuzzer:HandleUMountDisShareFileFuzzTest",
+      "${distributedfile_path}/test/fuzztest/daemonstubpermissiondenied_fuzzer:DaemonStubPermissionDeniedFuzzTest",
     ]
   }
 }

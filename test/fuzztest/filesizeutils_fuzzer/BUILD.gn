@@ -22,6 +22,8 @@ ohos_fuzztest("FileSizeUtilsFuzzTest") {
   include_dirs = [
     "${distributedfile_path}/frameworks/native/distributed_file_inner/include",
     "${distributedfile_path}/frameworks/native/distributed_file_inner/include/copy",
+    "${distributedfile_path}/frameworks/native/distributed_file_inner/src/copy",
+    "${distributedfile_path}/services/distributedfiledaemon/include/dfx",
     "${distributedfile_path}/test/fuzztest/fuzz_common",
   ]
   cflags = [
@@ -29,26 +31,35 @@ ohos_fuzztest("FileSizeUtilsFuzzTest") {
     "-O0",
     "-Wno-unused-variable",
     "-fno-omit-frame-pointer",
-    "-Dprivate=public",
   ]
   sources = [
+    "${distributedfile_path}/dfs_utils/src/dfs_radar.cpp",
+    "${distributedfile_path}/frameworks/native/distributed_file_inner/src/copy/file_size_utils.cpp",
+    "${distributedfile_path}/services/distributedfiledaemon/src/dfx/radar_report.cpp",
     "${distributedfile_path}/test/fuzztest/filesizeutils_fuzzer/filesizeutils_fuzzer.cpp",
   ]
 
-  deps = [
-    "${services_path}/distributedfiledaemon:distributed_file_daemon_kit_inner",
-    "${utils_path}:libdistributedfileutils",
-  ]
+  deps = [ "${distributedfile_path}/dfs_utils:libdfsutils" ]
 
   external_deps = [
+    "ability_base:zuri",
     "app_file_service:fileuri_native",
-    "app_file_service:remote_file_share_native",
     "c_utils:utils",
     "hilog:libhilog",
+    "hisysevent:libhisysevent",
     "ipc:ipc_single",
+    "os_account:os_account_innerkits",
   ]
 
-  defines = [ "LOG_TAG=\"distributedfile_daemon\"" ]
+  defines = [
+    "private=public",
+    "DFS_DISABLE_RADAR_ABILITY",
+    "LOG_TAG=\"distributedfile_daemon\"",
+  ]
+
+  if (dfs_service_feature_enable_distributed_ability) {
+    defines += [ "DFS_ENABLE_DISTRIBUTED_ABILITY" ]
+  }
 
   use_exceptions = true
   part_name = "dfs_service"
