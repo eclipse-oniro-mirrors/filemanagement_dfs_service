@@ -536,6 +536,7 @@ HWTEST_F(CloudDiskServiceStaticTest, CheckSyncFolderBundleName_Success_004, Test
     GTEST_LOG_(INFO) << "CheckSyncFolderBundleName_Success_004 end";
 }
 
+
 /**
  * @tc.name: GetHmdfsPath_PathConvertFail_001
  * @tc.desc: Verify GetHmdfsPath when PathToMntPathBySandboxPath fails
@@ -602,7 +603,6 @@ HWTEST_F(CloudDiskServiceStaticTest, GetHmdfsPath_Success_003, TestSize.Level1)
         std::string hmdfsPath;
 
         EXPECT_CALL(*insMock_, access(_, _)).WillOnce(Return(0));
-
         int32_t ret = GetHmdfsPath(syncFolder, path, userId, hmdfsPath);
         EXPECT_EQ(ret, E_OK);
     } catch (...) {
@@ -637,17 +637,17 @@ HWTEST_F(CloudDiskServiceStaticTest, GetHmdfsPath_RelativePathStartWithSlash_004
 }
 
 /**
- * @tc.name: GetHmdfsPath_RelativePathStartWithSlash_005
+ * @tc.name: GetHmdfsPath_RelativePathEndWithSlash_005
  * @tc.desc: Verify GetHmdfsPath when relative path ends with '/'
  * @tc.type: FUNC
  * @tc.require: NA
  */
-HWTEST_F(CloudDiskServiceStaticTest, GetHmdfsPath_RelativePathStartWithSlash_005, TestSize.Level1)
+HWTEST_F(CloudDiskServiceStaticTest, GetHmdfsPath_RelativePathEndWithSlash_005, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "GetHmdfsPath_RelativePathStartWithSlash_005 start";
+    GTEST_LOG_(INFO) << "GetHmdfsPath_RelativePathEndWithSlash_005 start";
     try {
         std::string syncFolder = "/test/mockSuccess";
-        std::string path = "file.txt/";
+        std::string path = "file/";
         int32_t userId = 100;
         std::string hmdfsPath;
 
@@ -655,9 +655,9 @@ HWTEST_F(CloudDiskServiceStaticTest, GetHmdfsPath_RelativePathStartWithSlash_005
         EXPECT_EQ(ret, E_INVALID_ARG);
     } catch (...) {
         EXPECT_TRUE(false);
-        GTEST_LOG_(INFO) << "GetHmdfsPath_RelativePathStartWithSlash_005 failed";
+        GTEST_LOG_(INFO) << "GetHmdfsPath_RelativePathEndWithSlash_005 failed";
     }
-    GTEST_LOG_(INFO) << "GetHmdfsPath_RelativePathStartWithSlash_005 end";
+    GTEST_LOG_(INFO) << "GetHmdfsPath_RelativePathEndWithSlash_005 end";
 }
 
 /**
@@ -750,7 +750,6 @@ HWTEST_F(CloudDiskServiceStaticTest, ConvertPlaceholderToEmptyFile_Success_006, 
             fgetxattr(fd, CLOUD_DISK_FILE_SYNC_STATE_XATTR, &newValue, sizeof(newValue));
             close(fd);
         }
-
         unlink(testFilePath.c_str());
     } catch (...) {
         EXPECT_TRUE(false);
@@ -924,7 +923,7 @@ HWTEST_F(CloudDiskServiceStaticTest, ConvertPlaceholderToEmptyFile_XattrValueZer
 
 /**
  * @tc.name: ConvertPlaceholderToEmptyFile_SetXattrFail_009
- * @tc.desc: Verify ConvertPlaceholderToEmptyFile when xattr value is already 0
+ * @tc.desc: Verify ConvertPlaceholderToEmptyFile when fsetxattr fails (permission denied)
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -932,7 +931,7 @@ HWTEST_F(CloudDiskServiceStaticTest, ConvertPlaceholderToEmptyFile_SetXattrFail_
 {
     GTEST_LOG_(INFO) << "ConvertPlaceholderToEmptyFile_SetXattrFail_009 start";
     try {
-        string testFilePath = "/data/test_fsetxattr_fail" + to_string(time(nullptr));
+        string testFilePath = "/data/test_fsetxattr_fail_" + to_string(time(nullptr));
         int fd = open(testFilePath.c_str(), O_CREAT | O_RDWR, 0644);
         if (fd >= 0) {
             uint8_t placeholderValue = PLACEHOLDER_TEST_VALUE_LOCAL;
@@ -1351,7 +1350,7 @@ HWTEST_F(CloudDiskServiceStaticTest, ConvertPlaceholderToEmptyFile_CheckFdIsDir_
 {
     GTEST_LOG_(INFO) << "ConvertPlaceholderToEmptyFile_CheckFdIsDir_010 start";
     try {
-        string testFilePath = "/data/test_fstat_fail" + to_string(time(nullptr));
+        string testFilePath = "/data/test_fstat_fail_" + to_string(time(nullptr));
         int fd = open(testFilePath.c_str(), O_CREAT | O_RDWR, 0644);
         if (fd >= 0) {
             close(fd);
@@ -1373,13 +1372,14 @@ HWTEST_F(CloudDiskServiceStaticTest, ConvertPlaceholderToEmptyFile_CheckFdIsDir_
 
 /**
  * @tc.name: ConvertPlaceholderToEmptyFile_XattrValueTwo_011
- * @tc.desc: Verify ConvertPlaceholderToEmptyFile when stat fails
+ * @tc.desc: Verify ConvertPlaceholderToEmptyFile when xattr value is '2'
  * @tc.type: FUNC
  * @tc.require: NA
  */
 HWTEST_F(CloudDiskServiceStaticTest, ConvertPlaceholderToEmptyFile_XattrValueTwo_011, TestSize.Level1)
 {
     GTEST_LOG_(INFO) << "ConvertPlaceholderToEmptyFile_XattrValueTwo_011 start";
+    insMock_->DisableMock();
     try {
         string testFilePath = "/data/test_xattr_two_" + to_string(time(nullptr));
         int fd = open(testFilePath.c_str(), O_CREAT | O_RDWR, 0644);
@@ -1397,6 +1397,8 @@ HWTEST_F(CloudDiskServiceStaticTest, ConvertPlaceholderToEmptyFile_XattrValueTwo
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "ConvertPlaceholderToEmptyFile_XattrValueTwo_011 failed";
     }
+    Assistant::ins = insMock_;
+    insMock_->EnableMock();
     GTEST_LOG_(INFO) << "ConvertPlaceholderToEmptyFile_XattrValueTwo_011 end";
 }
 

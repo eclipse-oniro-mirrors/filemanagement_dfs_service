@@ -56,7 +56,7 @@ bool CloudDiskSyncFolder::GetSyncFolderByIndex(const uint32_t syncFolderIndex, s
 bool CloudDiskSyncFolder::GetSyncFolderValueByIndex(const uint32_t syncFolderIndex, SyncFolderValue &syncFolderValue)
 {
     /* DentryHash计算/test/mockFailed/GetSyncFolderValueByIndex值为628519229返回失败 */
-    if (syncFolderIndex == 628519229) {
+    if (syncFolderIndex == 4151564953) {
         return false;
     }
     return true;
