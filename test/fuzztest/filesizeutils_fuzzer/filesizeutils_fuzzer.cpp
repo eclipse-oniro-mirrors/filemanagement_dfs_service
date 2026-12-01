@@ -174,8 +174,8 @@ std::string BuildUri(FuzzedDataProvider &p)
 
 std::string BuildPath(FuzzedDataProvider &p)
 {
-    constexpr size_t BASE_COUNT = sizeof(BASES) / sizeof(BASES[0]);
-    uint8_t baseIdx = p.ConsumeIntegral<uint8_t>() % BASE_COUNT;
+    constexpr size_t baseCount = sizeof(BASES) / sizeof(BASES[0]);
+    uint8_t baseIdx = p.ConsumeIntegral<uint8_t>() % baseCount;
     return BASES[baseIdx].path;
 }
 
