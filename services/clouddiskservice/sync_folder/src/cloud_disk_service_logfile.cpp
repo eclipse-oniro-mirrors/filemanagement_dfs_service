@@ -319,7 +319,7 @@ int32_t CloudDiskServiceLogFile::GenerateLogBlock(const struct EventInfo &eventI
     WriteSuperBlock();
     line = logBlock.line;
     LOGD("[Generate log line:%{public}" PRIu64 "], operationType:%{public}d", line, logBlock.operationType);
-    if (eventInfo.operateType != OperationType::CLOSE_WRITE) {
+    if (eventInfo.operateType != OperationType::CLOSE_WRITE && eventInfo.operateType != OperationType::FILE_OPEN) {
         LOGI("Generate log line: %{public}" PRIu64 ", index: %{public}u"
              ", parentInode: %{public}" PRIu64 ", bidx: %{public}" PRIu64 ", bitPos: %{public}u",
              line, syncFolderIndex_, parentInode, logBlock.bidx, logBlock.bitPos);
@@ -441,7 +441,7 @@ int32_t CloudDiskServiceLogFile::ProduceLog(const struct EventInfo &eventInfo)
         return errno;
     }
 
-    if (eventInfo.operateType != OperationType::CLOSE_WRITE) {
+    if (eventInfo.operateType != OperationType::CLOSE_WRITE && eventInfo.operateType != OperationType::FILE_OPEN) {
         LOGI("ProduceLog, operationType: %{public}d, index: %{public}u, parentInode: %{public}" PRIu64
              ", path: %{private}s, name: %{public}s",
              static_cast<int32_t>(eventInfo.operateType), syncFolderIndex_,
