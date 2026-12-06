@@ -236,7 +236,7 @@ HWTEST_F(CloudDiskServiceSyncFolderTest, GetSyncFolderChangesTest001, TestSize.L
 
 /**
  * @tc.name: GetSyncFolderChangesTest002
- * @tc.desc: Verify legacy GetSyncFolderChanges filters FILE_OPEN events out of the result
+ * @tc.desc: Verify legacy GetSyncFolderChanges returns entries as-is, including FILE_OPEN
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -253,9 +253,11 @@ HWTEST_F(CloudDiskServiceSyncFolderTest, GetSyncFolderChangesTest002, TestSize.L
         int32_t ret = CloudDiskServiceSyncFolder::GetSyncFolderChanges(
             userId, syncFolderIndex, 0, 10, changesResult);
         EXPECT_EQ(ret, E_OK);
-        ASSERT_EQ(changesResult.changesData.size(), 2U);
-        EXPECT_EQ(changesResult.changesData[0].operationType, OperationType::CREATE);
-        EXPECT_EQ(changesResult.changesData[1].operationType, OperationType::MOVE_TO);
+        ASSERT_EQ(changesResult.changesData.size(), 4U);
+        EXPECT_EQ(changesResult.changesData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(changesResult.changesData[1].operationType, OperationType::CREATE);
+        EXPECT_EQ(changesResult.changesData[2].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(changesResult.changesData[3].operationType, OperationType::MOVE_TO);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "GetSyncFolderChangesTest002 failed";
@@ -265,7 +267,7 @@ HWTEST_F(CloudDiskServiceSyncFolderTest, GetSyncFolderChangesTest002, TestSize.L
 
 /**
  * @tc.name: GetSyncFolderChangesTest003
- * @tc.desc: Verify legacy GetSyncFolderChanges returns empty result when all events are FILE_OPEN
+ * @tc.desc: Verify legacy GetSyncFolderChanges returns all entries when all events are FILE_OPEN
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -280,7 +282,9 @@ HWTEST_F(CloudDiskServiceSyncFolderTest, GetSyncFolderChangesTest003, TestSize.L
         int32_t ret = CloudDiskServiceSyncFolder::GetSyncFolderChanges(
             userId, syncFolderIndex, 0, 10, changesResult);
         EXPECT_EQ(ret, E_OK);
-        EXPECT_TRUE(changesResult.changesData.empty());
+        ASSERT_EQ(changesResult.changesData.size(), 2U);
+        EXPECT_EQ(changesResult.changesData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(changesResult.changesData[1].operationType, OperationType::FILE_OPEN);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "GetSyncFolderChangesTest003 failed";

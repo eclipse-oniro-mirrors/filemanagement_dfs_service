@@ -108,6 +108,23 @@ int32_t LogFileMgr::PraseRequest(const int32_t userId,
     return g_praseRequestRet;
 }
 
+int32_t LogFileMgr::PraseRequestWithEvents(const int32_t userId,
+                                           const uint32_t syncFolderIndex,
+                                           const struct ChangesQuery &query,
+                                           struct ChangesResult &changesResult)
+{
+    (void)userId;
+    (void)syncFolderIndex;
+    for (const auto &data : g_changesData) {
+        if (query.operationTypes.count(data.operationType) > 0) {
+            changesResult.changesData.push_back(data);
+        }
+    }
+    changesResult.nextUsn = query.start + query.count;
+    changesResult.isEof = true;
+    return g_praseRequestRet;
+}
+
 int32_t LogFileMgr::RegisterSyncFolder(const int32_t userId, const uint32_t syncFolderIndex, const std::string &path)
 {
     (void)userId;

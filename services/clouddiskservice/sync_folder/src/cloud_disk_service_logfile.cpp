@@ -15,6 +15,7 @@
 
 #include "cloud_disk_service_logfile.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cinttypes>
 #include <dirent.h>
@@ -149,6 +150,11 @@ uint64_t CloudDiskServiceLogFile::GetStartLine() __attribute__((no_sanitize("uns
 
     uint64_t line = currentLine_ - 1;
     return (line & ~LOG_INDEX_MASK) - LOG_COUNT_MAX + LOGBLOCK_PER_GROUP;
+}
+
+uint64_t CloudDiskServiceLogFile::GetCurrentLogLine()
+{
+    return currentLine_.load();
 }
 
 bool CloudDiskServiceLogFile::CheckLineIsValid(const uint64_t line)
@@ -826,6 +832,50 @@ int32_t LogFileMgr::PraseRequest(const int32_t userId,
     }
     if (ret == E_OK) {
         changesResult.nextUsn = nextUsn;
+    }
+    return ret;
+}
+
+int32_t LogFileMgr::PraseRequestWithEvents(const int32_t userId,
+                                           const uint32_t syncFolderIndex,
+                                           const struct ChangesQuery &query,
+                                           struct ChangesResult &changesResult)
+{
+    int32_t ret = E_OK;
+    auto logFile = GetCloudDiskServiceLogFile(userId, syncFolderIndex);
+    // startUsn 0 means reading from the beginning of the log. A stale startUsn is clamped to
+    // the oldest valid line, because entries below it have already been overwritten.
+    uint64_t startLine = std::max(query.start, logFile->GetStartLine());
+    if (startLine > logFile->GetCurrentLogLine()) {
+        LOGE("startUsn is out of range, startUsn: %{public}" PRIu64 ", currentLine: %{public}" PRIu64,
+             startLine, logFile->GetCurrentLogLine());
+        return E_INVALID_CHANGE_SEQUENCE;
+    }
+    LOGI("PraseRequestWithEvents startUsn: %{public}" PRIu64 ", count: %{public}" PRIu64, startLine, query.count);
+    // Entries that do not match operationTypes are skipped, so keep reading forward until
+    // count entries are collected or the end of the log is reached, instead of reading count
+    // entries first and filtering afterwards. The ring log never holds more than LOG_COUNT_MAX
+    // valid entries, which also bounds the scan when the log end advances while scanning.
+    changesResult.isEof = false;
+    uint64_t line = startLine;
+    uint64_t scanned = 0;
+    while (changesResult.changesData.size() < query.count && scanned < LOG_COUNT_MAX) {
+        struct ChangeData changeData;
+        bool isEof = false;
+        ret = logFile->PraseLog(line, changeData, isEof);
+        if (isEof) {
+            changesResult.isEof = true;
+            changesResult.nextUsn = line;
+            return E_OK;
+        }
+        if (ret == E_OK && query.operationTypes.count(changeData.operationType) > 0) {
+            changesResult.changesData.push_back(std::move(changeData));
+        }
+        line++;
+        scanned++;
+    }
+    if (ret == E_OK) {
+        changesResult.nextUsn = line;
     }
     return ret;
 }

@@ -1791,6 +1791,194 @@ HWTEST_F(LogFileMgrTest, OnDataChangeTest001, TestSize.Level1)
     GTEST_LOG_(INFO) << "OnDataChangeTest001 end";
 }
 
+// Mixed event sequence written by FillLogGroupWithMixedEvents; entry i lands on log line i.
+// FILE_OPEN entries on line 1 and line 4 are the ones PraseRequestWithEvents tests collect.
+static constexpr OperationType MIXED_EVENT_SEQUENCE[] = {
+    OperationType::CREATE,    // line 0: not collected
+    OperationType::FILE_OPEN, // line 1: first match
+    OperationType::DELETE,   // line 2: not collected
+    OperationType::CREATE,   // line 3: not collected
+    OperationType::FILE_OPEN, // line 4: second match
+};
+static constexpr uint64_t MIXED_EVENT_COUNT = sizeof(MIXED_EVENT_SEQUENCE) / sizeof(MIXED_EVENT_SEQUENCE[0]);
+
+static int64_t FillLogGroupWithMixedEvents(int fd, off_t pos, size_t size, void *data)
+{
+    (void)fd;
+    (void)pos;
+    if (size != sizeof(struct LogGroup)) {
+        return static_cast<int64_t>(size);
+    }
+    struct LogGroup group = {};
+    for (uint64_t i = 0; i < LOGBLOCK_PER_GROUP; i++) {
+        group.nsl[i].line = i;
+    }
+    for (uint64_t i = 0; i < MIXED_EVENT_COUNT; i++) {
+        group.nsl[i].operationType = static_cast<uint8_t>(MIXED_EVENT_SEQUENCE[i]);
+    }
+    *static_cast<struct LogGroup *>(data) = group;
+    return static_cast<int64_t>(size);
+}
+
+/**
+ * @tc.name: PraseRequestWithEventsTest001
+ * @tc.desc: Verify PraseRequestWithEvents filters while fetching to collect count entries
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(LogFileMgrTest, PraseRequestWithEventsTest001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest001 start";
+    try {
+        uint32_t userId = 1;
+        uint32_t syncFolderIndex = 11;
+        EXPECT_CALL(*insMock_, ReadFile(_, _, _, _)).WillRepeatedly(Invoke(FillLogGroupWithMixedEvents));
+        auto logFile = logFileMgr_->GetCloudDiskServiceLogFile(userId, syncFolderIndex);
+        logFile->currentLine_ = 5;
+        logFile->reversal_ = false;
+        set<OperationType> operationTypes = {OperationType::FILE_OPEN};
+        ChangesResult changesResult;
+        struct ChangesQuery query = {0, 2, operationTypes};
+        int32_t ret = logFileMgr_->PraseRequestWithEvents(userId, syncFolderIndex, query, changesResult);
+        EXPECT_EQ(ret, E_OK);
+        ASSERT_EQ(changesResult.changesData.size(), 2U);
+        EXPECT_EQ(changesResult.changesData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(changesResult.changesData[0].updateSequenceNumber, 1U);
+        EXPECT_EQ(changesResult.changesData[1].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(changesResult.changesData[1].updateSequenceNumber, 4U);
+        EXPECT_EQ(changesResult.nextUsn, 5U);
+        EXPECT_FALSE(changesResult.isEof);
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "PraseRequestWithEventsTest001 failed";
+    }
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest001 end";
+}
+
+/**
+ * @tc.name: PraseRequestWithEventsTest002
+ * @tc.desc: Verify PraseRequestWithEvents reports EOF when less than count entries match
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(LogFileMgrTest, PraseRequestWithEventsTest002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest002 start";
+    try {
+        uint32_t userId = 1;
+        uint32_t syncFolderIndex = 12;
+        EXPECT_CALL(*insMock_, ReadFile(_, _, _, _)).WillRepeatedly(Invoke(FillLogGroupWithMixedEvents));
+        auto logFile = logFileMgr_->GetCloudDiskServiceLogFile(userId, syncFolderIndex);
+        logFile->currentLine_ = 5;
+        logFile->reversal_ = false;
+        set<OperationType> operationTypes = {OperationType::FILE_OPEN};
+        ChangesResult changesResult;
+        struct ChangesQuery query = {0, 10, operationTypes};
+        int32_t ret = logFileMgr_->PraseRequestWithEvents(userId, syncFolderIndex, query, changesResult);
+        EXPECT_EQ(ret, E_OK);
+        ASSERT_EQ(changesResult.changesData.size(), 2U);
+        EXPECT_TRUE(changesResult.isEof);
+        EXPECT_EQ(changesResult.nextUsn, 5U);
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "PraseRequestWithEventsTest002 failed";
+    }
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest002 end";
+}
+
+/**
+ * @tc.name: PraseRequestWithEventsTest003
+ * @tc.desc: Verify PraseRequestWithEvents continues scanning from startUsn
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(LogFileMgrTest, PraseRequestWithEventsTest003, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest003 start";
+    try {
+        uint32_t userId = 1;
+        uint32_t syncFolderIndex = 13;
+        EXPECT_CALL(*insMock_, ReadFile(_, _, _, _)).WillRepeatedly(Invoke(FillLogGroupWithMixedEvents));
+        auto logFile = logFileMgr_->GetCloudDiskServiceLogFile(userId, syncFolderIndex);
+        logFile->currentLine_ = 5;
+        logFile->reversal_ = false;
+        set<OperationType> operationTypes = {OperationType::FILE_OPEN};
+        ChangesResult changesResult;
+        struct ChangesQuery query = {2, 1, operationTypes};
+        int32_t ret = logFileMgr_->PraseRequestWithEvents(userId, syncFolderIndex, query, changesResult);
+        EXPECT_EQ(ret, E_OK);
+        ASSERT_EQ(changesResult.changesData.size(), 1U);
+        EXPECT_EQ(changesResult.changesData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(changesResult.changesData[0].updateSequenceNumber, 4U);
+        EXPECT_EQ(changesResult.nextUsn, 5U);
+        EXPECT_FALSE(changesResult.isEof);
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "PraseRequestWithEventsTest003 failed";
+    }
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest003 end";
+}
+
+/**
+ * @tc.name: PraseRequestWithEventsTest004
+ * @tc.desc: Verify PraseRequestWithEvents rejects a startUsn beyond the end of the log
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(LogFileMgrTest, PraseRequestWithEventsTest004, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest004 start";
+    try {
+        uint32_t userId = 1;
+        uint32_t syncFolderIndex = 14;
+        EXPECT_CALL(*insMock_, ReadFile(_, _, _, _)).WillRepeatedly(Invoke(FillLogGroupWithMixedEvents));
+        auto logFile = logFileMgr_->GetCloudDiskServiceLogFile(userId, syncFolderIndex);
+        logFile->currentLine_ = 5;
+        logFile->reversal_ = false;
+        set<OperationType> operationTypes = {OperationType::FILE_OPEN};
+        ChangesResult changesResult;
+        struct ChangesQuery query = {100, 1, operationTypes};
+        int32_t ret = logFileMgr_->PraseRequestWithEvents(userId, syncFolderIndex, query, changesResult);
+        EXPECT_EQ(ret, E_INVALID_CHANGE_SEQUENCE);
+        EXPECT_TRUE(changesResult.changesData.empty());
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "PraseRequestWithEventsTest004 failed";
+    }
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest004 end";
+}
+
+/**
+ * @tc.name: PraseRequestWithEventsTest005
+ * @tc.desc: Verify PraseRequestWithEvents returns an empty result with EOF when nothing matches
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(LogFileMgrTest, PraseRequestWithEventsTest005, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest005 start";
+    try {
+        uint32_t userId = 1;
+        uint32_t syncFolderIndex = 15;
+        EXPECT_CALL(*insMock_, ReadFile(_, _, _, _)).WillRepeatedly(Invoke(FillLogGroupWithMixedEvents));
+        auto logFile = logFileMgr_->GetCloudDiskServiceLogFile(userId, syncFolderIndex);
+        logFile->currentLine_ = 5;
+        logFile->reversal_ = false;
+        set<OperationType> operationTypes = {OperationType::MOVE_TO};
+        ChangesResult changesResult;
+        struct ChangesQuery query = {0, 3, operationTypes};
+        int32_t ret = logFileMgr_->PraseRequestWithEvents(userId, syncFolderIndex, query, changesResult);
+        EXPECT_EQ(ret, E_OK);
+        EXPECT_TRUE(changesResult.changesData.empty());
+        EXPECT_TRUE(changesResult.isEof);
+        EXPECT_EQ(changesResult.nextUsn, 5U);
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "PraseRequestWithEventsTest005 failed";
+    }
+    GTEST_LOG_(INFO) << "PraseRequestWithEventsTest005 end";
+}
+
 /**
  * @tc.name: GetStartLineTest001
  * @tc.desc: Verify the GetStartLine function

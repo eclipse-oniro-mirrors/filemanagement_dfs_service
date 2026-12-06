@@ -723,7 +723,7 @@ HWTEST_F(CloudDiskServiceCallbackManagerTest, RegisterSyncFolderMapWithEventsTes
 
 /**
  * @tc.name: LegacyRegisterFullEventTest
- * @tc.desc: Verify legacy register instance excludes FILE_OPEN (no filtering except OPEN)
+ * @tc.desc: Verify legacy register instance receives all events including FILE_OPEN unchanged
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -756,8 +756,9 @@ HWTEST_F(CloudDiskServiceCallbackManagerTest, LegacyRegisterFullEventTest, TestS
         std::vector<ChangeData> input = {cdOpen, cdCreate};
         callbackManager.OnChangeData(folderIndex, input);
         EXPECT_TRUE(callback->onChangeDataCalled);
-        ASSERT_EQ(callback->lastChangeData.size(), 1u);
-        EXPECT_EQ(callback->lastChangeData[0].operationType, OperationType::CREATE);
+        ASSERT_EQ(callback->lastChangeData.size(), 2u);
+        EXPECT_EQ(callback->lastChangeData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(callback->lastChangeData[1].operationType, OperationType::CREATE);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "LegacyRegisterFullEventTest failed";

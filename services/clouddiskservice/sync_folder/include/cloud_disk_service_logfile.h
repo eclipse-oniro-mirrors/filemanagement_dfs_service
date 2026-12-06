@@ -20,6 +20,7 @@
 #include <fcntl.h>
 #include <map>
 #include <queue>
+#include <set>
 #include <sys/stat.h>
 #include <vector>
 
@@ -99,6 +100,7 @@ public:
 
     int32_t OnDataChange();
     uint64_t GetStartLine();
+    uint64_t GetCurrentLogLine();
 
 private:
     int32_t ProductLogForOperate(const std::shared_ptr<CloudDiskServiceMetaFile> parentMetaFile,
@@ -171,6 +173,14 @@ private:
 
 typedef std::pair<uint32_t, uint32_t> LogFileKey;
 
+// Query for reading a page of changes from the ring log: entries that do not match
+// operationTypes are skipped while fetching, until count entries are collected.
+struct ChangesQuery {
+    uint64_t start;
+    uint64_t count;
+    std::set<OperationType> operationTypes;
+};
+
 class LogFileMgr {
 public:
     static LogFileMgr &GetInstance();
@@ -183,6 +193,10 @@ public:
                          const uint64_t start,
                          const uint64_t count,
                          struct ChangesResult &changesResult);
+    int32_t PraseRequestWithEvents(const int32_t userId,
+                                   const uint32_t syncFolderIndex,
+                                   const struct ChangesQuery &query,
+                                   struct ChangesResult &changesResult);
 
     int32_t RegisterSyncFolder(const int32_t userId, const uint32_t syncFolderIndex, const std::string &path);
     int32_t UnRegisterSyncFolder(const int32_t userId, const uint32_t syncFolderIndex);

@@ -72,7 +72,6 @@ void CloudDiskServiceCallbackManager::AddCallback(const std::string &bundleName,
 void CloudDiskServiceCallbackManager::OnChangeData(const uint32_t syncFolderIndex,
                                                    const std::vector<ChangeData> &changeData)
 {
-    std::vector<ChangeData> filtered;
     sptr<ICloudDiskServiceCallback> callback;
     std::string syncFolderSync;
     bool isWithEvents = false;
@@ -103,19 +102,16 @@ void CloudDiskServiceCallbackManager::OnChangeData(const uint32_t syncFolderInde
         return;
     }
     if (!isWithEvents) {
-        for (const auto &cd : changeData) {
-            if (cd.operationType != OperationType::FILE_OPEN) {
-                filtered.push_back(cd);
-            }
-        }
-    } else {
-        for (const auto &cd : changeData) {
-            if (operationTypes.find(cd.operationType) != operationTypes.end()) {
-                filtered.push_back(cd);
-            }
+        callback->OnChangeData(sandboxPath, changeData);
+        return;
+    }
+    std::vector<ChangeData> filtered;
+    for (const auto &cd : changeData) {
+        if (operationTypes.find(cd.operationType) != operationTypes.end()) {
+            filtered.push_back(cd);
         }
     }
-    if (callback && !filtered.empty()) {
+    if (!filtered.empty()) {
         callback->OnChangeData(sandboxPath, filtered);
     }
 }
