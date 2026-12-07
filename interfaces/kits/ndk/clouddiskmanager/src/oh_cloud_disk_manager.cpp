@@ -735,6 +735,7 @@ CloudDisk_ErrorCode OH_CloudDisk_GetSyncFolders(CloudDisk_SyncFolder **syncFolde
         if ((*syncFolders)[i].path.value == nullptr) {
             for (size_t j = 0; j < i; ++j) {
                 delete[] (*syncFolders)[j].path.value;
+                delete[] (*syncFolders)[j].displayNameInfo.customAlias;
             }
             delete[] (*syncFolders);
             *syncFolders = nullptr;
