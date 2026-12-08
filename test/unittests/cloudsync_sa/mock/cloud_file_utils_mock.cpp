@@ -105,6 +105,11 @@ string CloudFileUtils::GetCloudId(const string &path)
     return "";
 }
 
+bool CloudFileUtils::IsValidCloudId(const string &cloudId)
+{
+    return !cloudId.empty();
+}
+
 bool CloudFileUtils::CheckIsCloud(const string &key)
 {
     return key == CLOUD_CLOUD_ID_XATTR;
