@@ -760,14 +760,14 @@ HWTEST_F(CloudDiskServiceCallbackManagerTest, RegisterSyncFolderMapWithEventsTes
 }
 
 /**
- * @tc.name: OnChangeDataLegacyFilterTest001
- * @tc.desc: Verify legacy register filters out FILE_OPEN events from OnChangeData
+ * @tc.name: OnChangeDataLegacyPassthroughTest001
+ * @tc.desc: Verify legacy register passes all events through unchanged
  * @tc.type: FUNC
  * @tc.require: NA
  */
-HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyFilterTest001, TestSize.Level1)
+HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyPassthroughTest001, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest001 start";
+    GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest001 start";
     try {
         CloudDiskServiceCallbackManager callbackManager;
         uint32_t syncFolderIndex = 30;
@@ -792,13 +792,14 @@ HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyFilterTest001, T
         vector<ChangeData> changeData = {openData, createData};
         callbackManager.OnChangeData(syncFolderIndex, changeData);
         EXPECT_TRUE(trackingCallback->wasCalled);
-        EXPECT_EQ(trackingCallback->lastChangeData.size(), 1U);
-        EXPECT_EQ(trackingCallback->lastChangeData[0].operationType, OperationType::CREATE);
+        EXPECT_EQ(trackingCallback->lastChangeData.size(), 2U);
+        EXPECT_EQ(trackingCallback->lastChangeData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(trackingCallback->lastChangeData[1].operationType, OperationType::CREATE);
     } catch (...) {
         EXPECT_TRUE(false);
-        GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest001 failed";
+        GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest001 failed";
     }
-    GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest001 end";
+    GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest001 end";
 }
 
 /**
@@ -884,14 +885,14 @@ HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataWithEventsFilterTest00
 }
 
 /**
- * @tc.name: OnChangeDataLegacyFilterTest002
- * @tc.desc: Verify legacy register with all FILE_OPEN events results in empty filtered list (no callback)
+ * @tc.name: OnChangeDataLegacyPassthroughTest002
+ * @tc.desc: Verify legacy register with all FILE_OPEN events passes them through to the callback
  * @tc.type: FUNC
  * @tc.require: NA
  */
-HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyFilterTest002, TestSize.Level1)
+HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyPassthroughTest002, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest002 start";
+    GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest002 start";
     try {
         CloudDiskServiceCallbackManager callbackManager;
         uint32_t syncFolderIndex = 33;
@@ -915,12 +916,15 @@ HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyFilterTest002, T
         openData2.fileId = "open2";
         vector<ChangeData> changeData = {openData1, openData2};
         callbackManager.OnChangeData(syncFolderIndex, changeData);
-        EXPECT_FALSE(trackingCallback->wasCalled);
+        EXPECT_TRUE(trackingCallback->wasCalled);
+        EXPECT_EQ(trackingCallback->lastChangeData.size(), 2U);
+        EXPECT_EQ(trackingCallback->lastChangeData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(trackingCallback->lastChangeData[1].operationType, OperationType::FILE_OPEN);
     } catch (...) {
         EXPECT_TRUE(false);
-        GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest002 failed";
+        GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest002 failed";
     }
-    GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest002 end";
+    GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest002 end";
 }
 
 /**
@@ -1076,14 +1080,14 @@ HWTEST_F(CloudDiskServiceCallbackManagerTest, UnregisterSyncFolderForChangesMapT
 }
 
 /**
- * @tc.name: OnChangeDataLegacyFilterTest003
- * @tc.desc: Verify legacy register with mixed events filters FILE_OPEN and passes rest
+ * @tc.name: OnChangeDataLegacyPassthroughTest003
+ * @tc.desc: Verify legacy register with mixed events passes all through unchanged
  * @tc.type: FUNC
  * @tc.require: NA
  */
-HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyFilterTest003, TestSize.Level1)
+HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyPassthroughTest003, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest003 start";
+    GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest003 start";
     try {
         CloudDiskServiceCallbackManager callbackManager;
         uint32_t syncFolderIndex = 35;
@@ -1114,46 +1118,59 @@ HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyFilterTest003, T
         vector<ChangeData> changeData = {openData, createData, deleteData, moveData};
         callbackManager.OnChangeData(syncFolderIndex, changeData);
         EXPECT_TRUE(trackingCallback->wasCalled);
-        EXPECT_EQ(trackingCallback->lastChangeData.size(), 3U);
-        EXPECT_EQ(trackingCallback->lastChangeData[0].operationType, OperationType::CREATE);
-        EXPECT_EQ(trackingCallback->lastChangeData[1].operationType, OperationType::DELETE);
-        EXPECT_EQ(trackingCallback->lastChangeData[2].operationType, OperationType::MOVE_FROM);
+        EXPECT_EQ(trackingCallback->lastChangeData.size(), 4U);
+        EXPECT_EQ(trackingCallback->lastChangeData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(trackingCallback->lastChangeData[1].operationType, OperationType::CREATE);
+        EXPECT_EQ(trackingCallback->lastChangeData[2].operationType, OperationType::DELETE);
+        EXPECT_EQ(trackingCallback->lastChangeData[3].operationType, OperationType::MOVE_FROM);
     } catch (...) {
         EXPECT_TRUE(false);
-        GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest003 failed";
+        GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest003 failed";
     }
-    GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest003 end";
+    GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest003 end";
 }
 
 /**
- * @tc.name: OnChangeDataLegacyFilterTest004
- * @tc.desc: Verify legacy register with only FILE_OPEN events filters all out, callback not called
+ * @tc.name: OnChangeDataLegacyPassthroughTest004
+ * @tc.desc: Verify legacy register with only FILE_OPEN events passes them through
  * @tc.type: FUNC
  * @tc.require: NA
  */
-HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyFilterTest004, TestSize.Level1)
+HWTEST_F(CloudDiskServiceCallbackManagerTest, OnChangeDataLegacyPassthroughTest004, TestSize.Level1)
 {
-    GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest004 start";
+    GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest004 start";
     try {
         CloudDiskServiceCallbackManager callbackManager;
-        string name = "com.test.legacy.only.open";
-        uint32_t folderIndex = 30;
-        sptr<TrackingCallbackMock> callback = sptr(new TrackingCallbackMock());
-        bool ret = callbackManager.RegisterSyncFolderMap(name, folderIndex, callback);
-        EXPECT_TRUE(ret);
-        ChangeData cdOpen1;
-        cdOpen1.operationType = OperationType::FILE_OPEN;
-        ChangeData cdOpen2;
-        cdOpen2.operationType = OperationType::FILE_OPEN;
-        std::vector<ChangeData> input = {cdOpen1, cdOpen2};
-        callbackManager.OnChangeData(folderIndex, input);
-        EXPECT_FALSE(callback->onChangeDataCalled);
-        EXPECT_TRUE(callback->lastChangeData.empty());
+        uint32_t syncFolderIndex = 36;
+        string bundleName = "com.test.legacy.only.open";
+        sptr<TrackingCallbackMock> trackingCallback = sptr(new TrackingCallbackMock());
+        EXPECT_CALL(*dfsuAccessTokenMock_, GetUserId()).WillOnce(Return(456));
+        CloudDiskSyncFolder &syncFolder = CloudDiskSyncFolder::GetInstance();
+        for (const auto &item : syncFolder.GetSyncFolderMap()) {
+            syncFolder.DeleteSyncFolder(item.first);
+        }
+        SyncFolderValue value;
+        value.bundleName = bundleName;
+        value.path = "/data/service/el2/456/hmdfs/account/files/Docs/testfile.txt";
+        syncFolder.AddSyncFolder(syncFolderIndex, value);
+        callbackManager.RegisterSyncFolderMap(bundleName, syncFolderIndex, trackingCallback);
+        ChangeData openData1;
+        openData1.operationType = OperationType::FILE_OPEN;
+        openData1.fileId = "open1";
+        ChangeData openData2;
+        openData2.operationType = OperationType::FILE_OPEN;
+        openData2.fileId = "open2";
+        vector<ChangeData> changeData = {openData1, openData2};
+        callbackManager.OnChangeData(syncFolderIndex, changeData);
+        EXPECT_TRUE(trackingCallback->wasCalled);
+        EXPECT_EQ(trackingCallback->lastChangeData.size(), 2U);
+        EXPECT_EQ(trackingCallback->lastChangeData[0].operationType, OperationType::FILE_OPEN);
+        EXPECT_EQ(trackingCallback->lastChangeData[1].operationType, OperationType::FILE_OPEN);
     } catch (...) {
         EXPECT_TRUE(false);
-        GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest004 failed";
+        GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest004 failed";
     }
-    GTEST_LOG_(INFO) << "OnChangeDataLegacyFilterTest004 end";
+    GTEST_LOG_(INFO) << "OnChangeDataLegacyPassthroughTest004 end";
 }
 
 /**
