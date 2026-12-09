@@ -51,6 +51,7 @@ ohos_unittest("cloudsync_sa_account_status_listener_test") {
     "json:nlohmann_json_static",
     "os_account:os_account_innerkits",
     "safwk:system_ability_fwk",
+    "samgr:samgr_proxy",
   ]
 
   defines = [ "private=public" ]
