@@ -1311,6 +1311,7 @@ ohos_unittest("system_notifier_test") {
     "os_account:os_account_innerkits",
     "safwk:system_ability_fwk",
     "zlib:shared_libz",
+    "samgr:samgr_proxy",
   ]
 
   defines = [ "private=public" ]
