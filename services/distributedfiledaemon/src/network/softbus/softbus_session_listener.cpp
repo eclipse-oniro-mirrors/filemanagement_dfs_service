@@ -15,13 +15,15 @@
 
 #include "network/softbus/softbus_session_listener.h"
 
-#include "copy/file_size_utils.h"
+#include <cerrno>
+
 #include "dfs_error.h"
 #include "dfs_radar.h"
 #include "radar_report.h"
 #include "network/softbus/softbus_session_pool.h"
 #include "network/softbus/softbus_permission_check.h"
 #include "os_account_manager.h"
+#include "path_guard.h"
 #include "sandbox_helper.h"
 #include "string"
 #include "uri.h"
@@ -123,10 +125,28 @@ std::string SoftBusSessionListener::GetRealPath(const std::string &srcUri)
         LOGE("PhysicalPath.size() = %{public}zu", physicalPath.size());
         return "";
     }
-    if (!FileSizeUtils::IsPathValid(physicalPath) || !SandboxHelper::CheckValidPath(physicalPath)) {
+    if (PathGuard::CheckPathString(physicalPath, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK) {
         LOGE("Check physicalPath err, physicalPath is forbidden");
         RadarParaInfo info = {"GetRealPath", ReportLevel::INNER, DfxBizStage::SOFTBUS_COPY,
             DEFAULT_PKGNAME, "", DEFAULT_ERR, "path is forbidden"};
+        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
+        return "";
+    }
+    /* 校验与使用同一字符串：realpath 探针要求路径存在（源文件传输前置条件），
+     * 且解析结果与输入完全一致（软链/非规范形态拒绝，语义对齐原 CheckValidPath 的收紧方向）。
+     * 不用 ResolveCanonical 是因为其 ENOENT 尾段锚定语义比此处需要的存在性探针更宽。 */
+    char realPath[PATH_MAX] = { 0x00 };
+    if (realpath(physicalPath.c_str(), realPath) == nullptr) {
+        LOGE("realpath failed, error: %{public}d", errno);
+        RadarParaInfo info = {"GetRealPath", ReportLevel::INNER, DfxBizStage::SOFTBUS_COPY,
+            "kernel", "", DEFAULT_ERR, "realpath failed errno=" + std::to_string(errno)};
+        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
+        return "";
+    }
+    if (physicalPath != realPath) {
+        LOGE("physicalPath is not canonical, reject");
+        RadarParaInfo info = {"GetRealPath", ReportLevel::INNER, DfxBizStage::SOFTBUS_COPY,
+            DEFAULT_PKGNAME, "", DEFAULT_ERR, "path is not canonical"};
         RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
         return "";
     }

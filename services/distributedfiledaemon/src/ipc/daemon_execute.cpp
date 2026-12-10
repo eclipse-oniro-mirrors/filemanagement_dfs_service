@@ -29,6 +29,7 @@
 #include "network/softbus/softbus_asset_send_listener.h"
 #include "network/softbus/softbus_handler_asset.h"
 #include "network/softbus/softbus_session_pool.h"
+#include "path_guard.h"
 #include "refbase.h"
 #include "sandbox_helper.h"
 #include "utils_directory.h"
@@ -335,7 +336,9 @@ std::vector<std::string> DaemonExecute::GetFileList(const std::vector<std::strin
             RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
             return {};
         }
-        if (!SandboxHelper::CheckValidPath(physicalPath)) {
+        /* GetPhysicalPath 解码后拼接的路径必须先过统一词法校验，再经 realpath 锚定后使用 */
+        if (PathGuard::CheckPathString(physicalPath, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK ||
+            PathGuard::ResolveCanonical(physicalPath) != PathGuard::PathIssue::OK) {
             LOGE("invalid path");
             RadarParaInfo info = {"GetFileList", ReportLevel::INNER, DfxBizStage::PUSH_ASSERT,
                 "AFS", "", DEFAULT_ERR, "path err"};

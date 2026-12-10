@@ -25,7 +25,6 @@
 
 #include "all_connect/all_connect_manager.h"
 #include "asset_callback_manager.h"
-#include "copy/file_size_utils.h"
 #include "device_manager.h"
 #include "dfs_error.h"
 #include "dfs_radar.h"
@@ -36,6 +35,7 @@
 #include "network/softbus/softbus_asset_send_listener.h"
 #include "network/softbus/softbus_permission_check.h"
 #include "network/softbus/softbus_session_listener.h"
+#include "path_guard.h"
 #include "network/softbus/softbus_session_pool.h"
 #include "refbase.h"
 #include "softbus_bus_center.h"
@@ -238,7 +238,10 @@ int32_t SoftBusHandlerAsset::AssetSendFile(int32_t socketId, const std::string& 
         LOGE("GetFileName failed or file is empty");
         return ERR_BAD_VALUE;
     }
-    if (!FileSizeUtils::IsPathValid(dstFile) || !FileSizeUtils::IsPathValid(sendFile)) {
+    /* dstFile 由组件级校验过的 dstBundleName 拼接构造，恒为相对名（对端在接收根下解析），
+     * forbidLeadingSeparator 用于拒绝绝对形态的异常构造，不会误拒合法值 */
+    if (PathGuard::CheckPathString(dstFile, PathGuard::POLICY_ZIP_ENTRY) != PathGuard::PathIssue::OK ||
+        PathGuard::CheckPathString(sendFile, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK) {
         LOGE("path traversal detected, dstFile or sendFile is invalid");
         return ERR_BAD_VALUE;
     }
@@ -372,6 +375,72 @@ void SoftBusHandlerAsset::RemoveAssetObj(int32_t socketId)
     }
 }
 
+/* 按 RELATIVE_PATH_FLAG/DST_BUNDLE_NAME_FLAG 旗标抽取 dstBundleName 并做组件级安全校验；
+ * 校验通过才写回出参。失败返回 false。 */
+static bool ExtractDstBundleName(const std::string &fileName, std::string &dstBundleName)
+{
+    size_t pos = fileName.find(RELATIVE_PATH_FLAG);
+    if (pos == std::string::npos) {
+        LOGE("Generate dstBundleName fail");
+        return false;
+    }
+    std::string relativeFileName = fileName.substr(pos + RELATIVE_PATH_FLAG.length());
+    pos = relativeFileName.find(DST_BUNDLE_NAME_FLAG);
+    if (pos == std::string::npos) {
+        LOGE("Generate dstBundleName fail");
+        return false;
+    }
+    std::string candidate = relativeFileName.substr(0, pos);
+    /* bundleName 参与后续路径拼接与 URI 生成，按白名单组件校验（[A-Za-z0-9._]） */
+    if (PathGuard::CheckPathComponent(candidate, PathGuard::POLICY_COMPONENT) != PathGuard::PathIssue::OK) {
+        LOGE("dstBundleName is invalid");
+        return false;
+    }
+    dstBundleName = candidate;
+    return true;
+}
+
+/* 从 fileName 抽取 dstBundleName/sessionId/srcBundleName 三个组件并逐个做组件级校验；
+ * 校验通过的组件立即写回出参（与既有赋值顺序一致），任一失败返回 false。 */
+static bool ExtractAssetComponents(const std::string &fileName, std::string &dstBundleName,
+                                   std::string &sessionId, std::string &srcBundleName)
+{
+    if (!ExtractDstBundleName(fileName, dstBundleName)) {
+        return false;
+    }
+
+    std::smatch match;
+    std::regex sessionIdRegex("sessionId=([^&]+)");
+    if (!std::regex_search(fileName, match, sessionIdRegex)) {
+        LOGE("Generate sessionId fail");
+        return false;
+    }
+    std::string sessionIdCandidate = match[1].str();
+    if (PathGuard::CheckPathComponent(sessionIdCandidate, PathGuard::POLICY_COMPONENT) !=
+        PathGuard::PathIssue::OK) {
+        LOGE("sessionId is invalid");
+        return false;
+    }
+    sessionId = sessionIdCandidate;
+
+    std::regex srcBundleNameRegex("srcBundleName=([^&]+)");
+    if (!std::regex_search(fileName, match, srcBundleNameRegex)) {
+        LOGE("Generate srcBundleName fail");
+        RadarParaInfo info = {"GenerateAssetObjInfo", ReportLevel::INNER, DfxBizStage::RECV_ASSERT,
+            DEFAULT_PKGNAME, "", ERR_BAD_VALUE, "Generate srcBundleName fai"};
+        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
+        return false;
+    }
+    std::string srcBundleNameCandidate = match[1].str();
+    if (PathGuard::CheckPathComponent(srcBundleNameCandidate, PathGuard::POLICY_COMPONENT) !=
+        PathGuard::PathIssue::OK) {
+        LOGE("srcBundleName is invalid");
+        return false;
+    }
+    srcBundleName = srcBundleNameCandidate;
+    return true;
+}
+
 int32_t SoftBusHandlerAsset::GenerateAssetObjInfo(int32_t socketId,
                                                   const std::string &fileName,
                                                   const sptr<AssetObj> &assetObj)
@@ -380,43 +449,14 @@ int32_t SoftBusHandlerAsset::GenerateAssetObjInfo(int32_t socketId,
         LOGE("assetObj is nullptr!");
         return FileManagement::ERR_BAD_VALUE;
     }
-    if (!FileSizeUtils::IsPathValid(fileName)) {
+    if (PathGuard::CheckPathString(fileName, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK) {
         LOGE("fileName contains path traversal");
         return FileManagement::ERR_BAD_VALUE;
     }
-
-    size_t pos = fileName.find(RELATIVE_PATH_FLAG);
-    if (pos == std::string::npos) {
-        LOGE("Generate dstBundleName fail");
+    if (!ExtractAssetComponents(fileName, assetObj->dstBundleName_, assetObj->sessionId_,
+                                assetObj->srcBundleName_)) {
         return FileManagement::ERR_BAD_VALUE;
     }
-    std::string relativeFileName = fileName.substr(pos + RELATIVE_PATH_FLAG.length());
-
-    pos = relativeFileName.find(DST_BUNDLE_NAME_FLAG);
-    if (pos == std::string::npos) {
-        LOGE("Generate dstBundleName fail");
-        return FileManagement::ERR_BAD_VALUE;
-    }
-    auto dstBundleName = relativeFileName.substr(0, pos);
-    assetObj->dstBundleName_ = dstBundleName;
-
-    std::smatch match;
-    std::regex sessionIdRegex("sessionId=([^&]+)");
-    if (!std::regex_search(fileName, match, sessionIdRegex)) {
-        LOGE("Generate sessionId fail");
-        return FileManagement::ERR_BAD_VALUE;
-    }
-    assetObj->sessionId_ = match[1].str();
-
-    std::regex srcBundleNameRegex("srcBundleName=([^&]+)");
-    if (!std::regex_search(fileName, match, srcBundleNameRegex)) {
-        LOGE("Generate srcBundleName fail");
-        RadarParaInfo info = {"GenerateAssetObjInfo", ReportLevel::INNER, DfxBizStage::RECV_ASSERT,
-            DEFAULT_PKGNAME, "", ERR_BAD_VALUE, "Generate srcBundleName fai"};
-        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
-        return FileManagement::ERR_BAD_VALUE;
-    }
-    assetObj->srcBundleName_ = match[1].str();
 
     assetObj->dstNetworkId_ = GetLocalNetworkId();
     if (assetObj->dstNetworkId_.empty()) {
@@ -621,18 +661,34 @@ int32_t SoftBusHandlerAsset::MkDir(const std::string &path, mode_t mode)
 
 bool SoftBusHandlerAsset::MkDirRecurse(const std::string& path, mode_t mode)
 {
-    size_t pos = path.rfind("/");
-    if (pos == std::string::npos) {
-        LOGE("is not a dir");
+    /* 递归建目录前：词法防线 + realpath 锚定（已存在前缀必须规范，不存在尾段按最深存在祖先锚定） */
+    if (PathGuard::CheckPathString(path, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK) {
+        LOGE("MkDirRecurse path is forbidden");
+        return false;
     }
-    auto dirPath = path.substr(0, pos);
+    /* 锚定结果作为 mkdir 的实际输入（校验与使用同一字符串；锚定通过时 anchored == path） */
+    std::string anchored = path;
+    if (PathGuard::ResolveCanonical(anchored) != PathGuard::PathIssue::OK) {
+        LOGE("MkDirRecurse path is not anchored");
+        return false;
+    }
+    /* 尾部分隔符承载"目录本体也需创建"的语义（rfind 据此把末组件纳入 dirPath），
+     * ResolveCanonical 的锚定剪除会吃掉它，锚定后按原始形态补回 */
+    if (!path.empty() && path.back() == '/' && anchored.back() != '/') {
+        anchored += "/";
+    }
+    /* anchored 经 POLICY_PHYSICAL 保证绝对路径，rfind('/') 恒命中（npos 不可达，
+     * 防御分支按死分支策略移除，与 FindDeepestAncestor 处理一致；原实现仅打日志
+     * 继续属既有缺陷，随分支一并消除） */
+    size_t pos = anchored.rfind("/");
+    auto dirPath = anchored.substr(0, pos);
 
     std::string::size_type index = 0;
     do {
         std::string subPath = dirPath;
-        index = path.find('/', index + 1);
+        index = anchored.find('/', index + 1);
         if (index != std::string::npos) {
-            subPath = path.substr(0, index);
+            subPath = anchored.substr(0, index);
         }
 
         if (TEMP_FAILURE_RETRY(access(subPath.c_str(), F_OK)) != 0) {
@@ -642,7 +698,7 @@ bool SoftBusHandlerAsset::MkDirRecurse(const std::string& path, mode_t mode)
         }
     } while (index != std::string::npos);
 
-    return TEMP_FAILURE_RETRY(access(path.c_str(), F_OK)) == 0;
+    return TEMP_FAILURE_RETRY(access(anchored.c_str(), F_OK)) == 0;
 }
 
 bool SoftBusHandlerAsset::IsDir(const std::string &path)
@@ -729,27 +785,47 @@ std::string SoftBusHandlerAsset::ExtractFile(unzFile unZipFile, const std::strin
         LOGE("Minizip failed to unzGetCurrentFileInfo64");
         return "";
     }
-    std::string filenameWithPath(filename.get());
-    filenameWithPath = dir + filenameWithPath;
-    size_t pos = filenameWithPath.rfind('/');
-    if (pos == std::string::npos) {
-        LOGE("file path error");
+    /* entry 真实名长不小于缓冲区说明被静默截断，截断后的名字可能拼出非预期路径，直接拒绝 */
+    if (fileInfo.size_filename >= BUFFER_SIZE) {
+        LOGE("zip entry name is truncated, reject for security");
         return "";
     }
-    if (!FileSizeUtils::IsPathValid(filenameWithPath)) {
-        RadarParaInfo info = {"ExtractFile", ReportLevel::INNER, DfxBizStage::RECV_ASSERT,
-            DEFAULT_PKGNAME, "", DEFAULT_ERR, "path is forbidden"};
-        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
-        LOGE("path is forbidden");
+    std::string entryName(filename.get());
+    /* zip entry 名按相对路径策略校验：拒绝绝对 entry、字面/编码穿越（Zip Slip） */
+    if (PathGuard::CheckPathString(entryName, PathGuard::POLICY_ZIP_ENTRY) != PathGuard::PathIssue::OK) {
+        LOGE("zip entry name is forbidden");
         return "";
     }
-    std::string filenameWithoutPath = filenameWithPath.substr(pos + 1);
+    /* dir 约定以 '/' 结尾参与拼接：无尾斜杠时补齐，杜绝 /a/temp + b → /a/tempb 的
+     * 拼接错位（当前调用方恒带尾斜杠，此处为入口防御） */
+    std::string extractDir = dir;
+    if (!extractDir.empty() && extractDir.back() != '/') {
+        extractDir += "/";
+    }
+    std::string filenameWithPath = extractDir + entryName;
+    /* 软链分量检查必须在锚定回写之前进行：ResolveUnderRoot 以 realpath 解析结果回写
+     * （路径中的软链会被解析掉），若在回写后检查则永远检不到软链分量（master 既有
+     * 语义：解压路径出现任何软链分量即拒绝，含指向根内的软链） */
     if (HasSymlinkInPath(filenameWithPath, dir)) {
         RadarParaInfo info = {"ExtractFile", ReportLevel::INNER, DfxBizStage::RECV_ASSERT,
                               DEFAULT_PKGNAME, "", DEFAULT_ERR, "symlink component rejected"};
         RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
         return "";
     }
+    /* 拼接结果锚定到解压根目录内，后续写盘必须使用锚定后的路径 */
+    if (PathGuard::ResolveUnderRoot(filenameWithPath, dir) != PathGuard::PathIssue::OK) {
+        RadarParaInfo info = {"ExtractFile", ReportLevel::INNER, DfxBizStage::RECV_ASSERT,
+            DEFAULT_PKGNAME, "", DEFAULT_ERR, "path is forbidden"};
+        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
+        LOGE("path is forbidden");
+        return "";
+    }
+    size_t pos = filenameWithPath.rfind('/');
+    if (pos == std::string::npos) {
+        LOGE("file path error");
+        return "";
+    }
+    std::string filenameWithoutPath = filenameWithPath.substr(pos + 1);
     if (!WriteZipContentToFile(unZipFile, filenameWithPath)) {
         return "";
     }
