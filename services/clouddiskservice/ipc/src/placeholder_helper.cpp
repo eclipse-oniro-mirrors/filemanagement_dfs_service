@@ -25,6 +25,7 @@
 #include <sys/stat.h>
 #include <sys/xattr.h>
 #include <unistd.h>
+#include <utility>
 
 #include "cloud_disk_service_error.h"
 #include "cloud_disk_service_metafile.h"
@@ -43,6 +44,48 @@ std::mutex &GetPlaceholderFileMutex(const std::string &path)
     constexpr size_t FILE_LOCK_BUCKET_COUNT = 64;
     static std::array<std::mutex, FILE_LOCK_BUCKET_COUNT> mutexes;
     return mutexes[std::hash<std::string>{}(path) % mutexes.size()];
+}
+
+int32_t PhysicalPathToMntPath(const std::string &path, std::string &mntPath)
+{
+    const std::string head = "/data/service/el2/";
+    const std::string tail = "/hmdfs/account/files/Docs";
+    if (path.compare(0, head.size(), head) != 0) {
+        return E_INVALID_ARG;
+    }
+    size_t userIdEnd = path.find('/', head.size());
+    if (userIdEnd == std::string::npos) {
+        return E_INVALID_ARG;
+    }
+    std::string userId = path.substr(head.size(), userIdEnd - head.size());
+    if (userId.empty() || userId.find_first_not_of("0123456789") != std::string::npos) {
+        return E_INVALID_ARG;
+    }
+    if (path.compare(userIdEnd, tail.size(), tail) != 0) {
+        return E_INVALID_ARG;
+    }
+    size_t suffixPos = userIdEnd + tail.size();
+    if (suffixPos < path.size() && path[suffixPos] != '/') {
+        return E_INVALID_ARG;
+    }
+    if (path.back() == '/') {
+        return E_INVALID_ARG;
+    }
+    // Canonical inputs never carry dot or empty segments; rejecting them keeps a raw
+    // suffix from escaping the sync root through the string-prefix gate in the callers.
+    for (size_t seg = suffixPos + 1; seg < path.size();) {
+        size_t end = path.find('/', seg);
+        std::string token = path.substr(seg, end == std::string::npos ? end : end - seg);
+        if (token.empty() || token == "." || token == "..") {
+            return E_INVALID_ARG;
+        }
+        if (end == std::string::npos) {
+            break;
+        }
+        seg = end + 1;
+    }
+    mntPath = "/mnt/hmdfs/" + userId + "/account/device_view/local/files/Docs" + path.substr(suffixPos);
+    return E_OK;
 }
 
 namespace {
@@ -87,6 +130,42 @@ std::string GetFileName(const std::string &path)
         return path;
     }
     return path.substr(pos + 1);
+}
+
+// Normalize physical (monitor-driven) inputs to the mnt view: directory-state xattr writes
+// are only observable by upper-layer watchers through the hmdfs view. Falls back to the
+// inputs; must decide before the first write, since a partial count update retried on
+// another namespace would double the delta.
+bool NormalizeToMntView(const std::string &syncRoot,
+                        const std::string &path,
+                        std::string &root,
+                        std::string &filePath)
+{
+    root = syncRoot;
+    filePath = path;
+    std::string mntRoot;
+    std::string mntPath;
+    int32_t rootRet = PhysicalPathToMntPath(syncRoot, mntRoot);
+    int32_t pathRet = PhysicalPathToMntPath(path, mntPath);
+    if (rootRet != E_OK || pathRet != E_OK) {
+        if ((rootRet == E_OK) != (pathRet == E_OK)) {
+            // One physical and one non-physical input: a caller-side namespace mix-up that
+            // silently degrades to physical writes; leave a trace for troubleshooting.
+            LOGW("Mixed namespace inputs, keep physical, ret:%{public}d/%{public}d, path:%{public}s",
+                 rootRet, pathRet, GetAnonyStringStrictly(path).c_str());
+        }
+        return false;
+    }
+    // Probe the first write target to verify the mnt view is alive (e.g. hmdfs mounted).
+    if (access(GetParentPath(mntPath).c_str(), F_OK) != 0) {
+        int32_t err = errno;
+        LOGW("Mnt view is not usable, keep physical namespace, errno:%{public}d, path:%{public}s, probe:%{public}s",
+             err, GetAnonyStringStrictly(path).c_str(), GetAnonyStringStrictly(GetParentPath(mntPath)).c_str());
+        return false;
+    }
+    root = std::move(mntRoot);
+    filePath = std::move(mntPath);
+    return true;
 }
 
 int32_t ReadFileSyncStateByteNoLock(const std::string &path, uint8_t &state, bool missingAsZero)
@@ -491,22 +570,25 @@ int32_t RefreshAncestorPlaceholderCount(const std::string &syncRoot, const std::
         return E_OK;
     }
 
-    std::string curPath = GetParentPath(path);
+    std::string root;
+    std::string filePath;
+    (void)NormalizeToMntView(syncRoot, path, root, filePath);
+    std::string curPath = GetParentPath(filePath);
     int32_t lastError = E_OK;
-    while (IsSameOrUnderPath(syncRoot, curPath)) {
+    while (IsSameOrUnderPath(root, curPath)) {
         bool shouldPropagate = false;
         int32_t ret = UpdateDirectoryCountAndState(curPath, delta, shouldPropagate);
         if (ret != E_OK) {
             LOGE("refresh placeholder count failed, path:%{public}s, errno:%{public}d",
                  GetAnonyStringStrictly(curPath).c_str(), ret);
             lastError = ret;
-            if (curPath == syncRoot) {
+            if (curPath == root) {
                 break;
             }
             curPath = GetParentPath(curPath);
             continue;
         }
-        if (!shouldPropagate || curPath == syncRoot) {
+        if (!shouldPropagate || curPath == root) {
             break;
         }
         curPath = GetParentPath(curPath);
@@ -520,9 +602,12 @@ int32_t EnsureAncestorPlaceholderState(const std::string &syncRoot, const std::s
         return E_OK;
     }
 
-    std::string curPath = GetParentPath(path);
+    std::string root;
+    std::string filePath;
+    (void)NormalizeToMntView(syncRoot, path, root, filePath);
+    std::string curPath = GetParentPath(filePath);
     int32_t lastError = E_OK;
-    while (IsSameOrUnderPath(syncRoot, curPath)) {
+    while (IsSameOrUnderPath(root, curPath)) {
         {
             std::lock_guard<std::mutex> lock(GetPlaceholderStateMutex());
             uint8_t oldState = 0;
@@ -542,7 +627,7 @@ int32_t EnsureAncestorPlaceholderState(const std::string &syncRoot, const std::s
                 lastError = ret;
             }
         }
-        if (curPath == syncRoot) {
+        if (curPath == root) {
             break;
         }
         curPath = GetParentPath(curPath);

@@ -77,7 +77,9 @@ inline int32_t MntPathToPhysicalPath(const std::string &path, int32_t userId, st
                                   "/account/device_view/local/files/Docs";
     const std::string physicalPrefix = "/data/service/el2/" + std::to_string(userId) +
                                        "/hmdfs/account/files/Docs";
-    if (path.size() <= mntPrefix.size() || path.compare(0, mntPrefix.size(), mntPrefix) != 0) {
+    // The mnt Docs root itself is convertible (the inverse PhysicalPathToMntPath accepts
+    // the physical root), so only strictly shorter paths are rejected.
+    if (path.size() < mntPrefix.size() || path.compare(0, mntPrefix.size(), mntPrefix) != 0) {
         return E_INVALID_ARG;
     }
     physicalPath = physicalPrefix + path.substr(mntPrefix.size());

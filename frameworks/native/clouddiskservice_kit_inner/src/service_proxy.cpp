@@ -39,7 +39,7 @@ sptr<ICloudDiskService> ServiceProxy::GetInstance()
 
     auto object = samgr->CheckSystemAbility(FILEMANAGEMENT_CLOUD_DISK_SERVICE_SA_ID);
     if (object != nullptr) {
-        LOGI("SA check successfully");
+        LOGD("SA check successfully");
         serviceProxy_ = iface_cast<ICloudDiskService>(object);
         return serviceProxy_;
     }

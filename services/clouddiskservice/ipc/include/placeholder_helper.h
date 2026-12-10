@@ -35,6 +35,11 @@ constexpr uint8_t FILE_SYNC_STATE_SYNC_MASK = 0x1F;
 constexpr uint8_t FILE_SYNC_STATE_PLACEHOLDER_MASK = 0xE0;
 constexpr uint8_t FILE_SYNC_STATE_PLACEHOLDER_SHIFT = 5;
 
+// Converts a physical cloud-disk path to the mnt (hmdfs) view namespace; directory-state
+// xattr writes are only observable by upper-layer watchers through that view. Rejects
+// non-physical inputs and prefix collisions with E_INVALID_ARG.
+int32_t PhysicalPathToMntPath(const std::string &path, std::string &mntPath);
+
 bool IsPlaceholderState(uint8_t placeholderState);
 bool IsCountedPlaceholder(uint8_t placeholderState);
 bool IsValidPlaceholderState(uint8_t placeholderState);
