@@ -338,7 +338,9 @@ HWTEST_F(DaemonExecuteTest, DaemonExecute_GetFileList_001, TestSize.Level1)
     EXPECT_TRUE(ret.empty());
 
     g_isFolder = false;
-    g_physicalPath = "test";
+    /* 生产形态：GetFileList 的入参列表项恒为 GetPhysicalPath 产物（绝对路径）；
+     * 相对占位输入会被 POLICY_PHYSICAL 的 requireAbsolute 正确拒绝（fail-closed） */
+    g_physicalPath = "/data/test/files/1.txt";
     ret = daemonExecute_->GetFileList(uris, userId, srcBundleName);
     EXPECT_TRUE(!ret.empty());
 
@@ -439,7 +441,8 @@ HWTEST_F(DaemonExecuteTest, DaemonExecute_PrepareSessionInner_003, TestSize.Leve
 {
     GTEST_LOG_(INFO) << "DaemonExecute_PrepareSessionInner_003 begin";
 
-    std::string srcUri;
+    /* srcUri 已收紧为严格校验（空串 fail-early），按生产形态填合法 URI */
+    std::string srcUri = "file://com.example.app/data/storage/el2/distributedfiles/docs/1.txt";
     std::string physicalPath;
     std::string sessionName;
     sptr<DaemonMock> daemon = new (std::nothrow) DaemonMock();
@@ -463,7 +466,8 @@ HWTEST_F(DaemonExecuteTest, DaemonExecute_PrepareSessionInner_004, TestSize.Leve
 {
     GTEST_LOG_(INFO) << "DaemonExecute_PrepareSessionInner_004 begin";
     ASSERT_NE(daemonExecute_, nullptr);
-    std::string srcUri;
+    /* srcUri 已收紧为严格校验（空串 fail-early），按生产形态填合法 URI */
+    std::string srcUri = "file://com.example.app/data/storage/el2/distributedfiles/docs/1.txt";
     std::string physicalPath;
     std::string sessionName;
     sptr<DaemonMock> daemon = new (std::nothrow) DaemonMock();

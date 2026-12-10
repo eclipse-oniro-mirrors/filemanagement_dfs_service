@@ -505,6 +505,7 @@ HWTEST_F(DaemonTest, DaemonTest_GetDfsUrisDirFromLocal_0100, TestSize.Level0)
     int32_t userId = 100;
     std::string normalUri = "file://docs/data/storage/el2/cloud";
     std::string errUri = "file://docs/data/storage/../el2/cloud";
+    std::string encodedErrUri = "file://docs/data/storage/%2e%2e/el2/cloud";
     std::unordered_map<std::string, AppFileService::ModuleRemoteFileShare::HmdfsUriInfo> uriToDfsUriMaps;
     g_getCallingAppUid = -1;
     auto ret = daemon_->GetDfsUrisDirFromLocal(uriList, userId, uriToDfsUriMaps);
@@ -516,7 +517,15 @@ HWTEST_F(DaemonTest, DaemonTest_GetDfsUrisDirFromLocal_0100, TestSize.Level0)
     ret = daemon_->GetDfsUrisDirFromLocal(uriList, userId, uriToDfsUriMaps);
     EXPECT_EQ(ret, FileManagement::E_ILLEGAL_URI);
 
-    uriList.erase(uriList.begin() + 1); // 1: errUri
+    /* 编码穿越变体（%2e%2e 解码后构成 ../ 分量） */
+    uriList.clear();
+    uriList.emplace_back(normalUri);
+    uriList.emplace_back(encodedErrUri);
+    ret = daemon_->GetDfsUrisDirFromLocal(uriList, userId, uriToDfsUriMaps);
+    EXPECT_EQ(ret, FileManagement::E_ILLEGAL_URI);
+
+    uriList.clear();
+    uriList.emplace_back(normalUri);
     g_getDfsUrisDirFromLocal = FileManagement::E_INVAL_ARG;
     ret = daemon_->GetDfsUrisDirFromLocal(uriList, userId, uriToDfsUriMaps);
     EXPECT_EQ(ret, FileManagement::E_INVAL_ARG);
@@ -821,7 +830,7 @@ HWTEST_F(DaemonTest, DaemonTest_UMountDisShareFile_0800, TestSize.Level1)
         g_getCallingAppUid = INSTALLSUSERID;
 
         auto ret = daemon_->UMountDisShareFile(bundleName, userId);
-        EXPECT_EQ(ret, FileManagement::E_OK);
+        EXPECT_EQ(ret, E_PERMISSION_DENIED);
     } catch (const exception &e) {
         LOGE("Error:%{public}s", e.what());
         res = false;
@@ -829,6 +838,109 @@ HWTEST_F(DaemonTest, DaemonTest_UMountDisShareFile_0800, TestSize.Level1)
 
     EXPECT_TRUE(res == true);
     GTEST_LOG_(INFO) << "DaemonTest_UMountDisShareFile_0800 end";
+}
+
+/**
+ * @tc.name: DaemonTest_UMountDisShareFile_1200
+ * @tc.desc: Verify UMountDisShareFile rejects path traversal in bundleName.
+ * @tc.type: FUNC
+ * @tc.require: SR000H0387
+ */
+HWTEST_F(DaemonTest, DaemonTest_UMountDisShareFile_1200, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonTest_UMountDisShareFile_1200 start";
+    bool res = true;
+
+    try {
+        std::string bundleName = "../../etc";
+        int32_t userId = 100;
+        g_getCallingAppUid = INSTALLSUSERID;
+
+        auto ret = daemon_->UMountDisShareFile(bundleName, userId);
+        EXPECT_EQ(ret, E_PERMISSION_DENIED);
+
+        bundleName = "..%2f..%2fetc";
+        ret = daemon_->UMountDisShareFile(bundleName, userId);
+        EXPECT_EQ(ret, E_PERMISSION_DENIED);
+    } catch (const exception &e) {
+        LOGE("Error:%{public}s", e.what());
+        res = false;
+    }
+
+    EXPECT_TRUE(res == true);
+    GTEST_LOG_(INFO) << "DaemonTest_UMountDisShareFile_1200 end";
+}
+
+/**
+ * @tc.name: DaemonTest_UMountDisShareFile_1300
+ * @tc.desc: Verify UMountDisShareFile skips symlink entries under remote_share dir.
+ * @tc.type: FUNC
+ * @tc.require: SR000H0387
+ */
+HWTEST_F(DaemonTest, DaemonTest_UMountDisShareFile_1300, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonTest_UMountDisShareFile_1300 start";
+    bool res = true;
+
+    try {
+        std::string bundleName = "com.example.app.symlinkentry";
+        int32_t userId = 100;
+        g_getCallingAppUid = INSTALLSUSERID;
+        std::string remoteShareDir = "/data/service/el2/100/hmdfs/account/data/" + bundleName + "/.remote_share/";
+        std::filesystem::create_directories(remoteShareDir);
+        /* networkId 位置仅放置软链（指向 remoteShareDir 自身）：symlink_status 非跟随
+         * 判定应跳过该子项 → distributeDirs 为空 → E_OK。若跳过失效（is_directory
+         * 跟随软链），该项将入列并走 StorageManager 分支，返回值不再是 E_OK */
+        std::filesystem::create_symlink(remoteShareDir, remoteShareDir + "linkEntry");
+
+        auto ret = daemon_->UMountDisShareFile(bundleName, userId);
+        EXPECT_EQ(ret, FileManagement::E_OK);
+
+        std::filesystem::remove_all("/data/service/el2/100/hmdfs/account/data/" + bundleName);
+    } catch (const exception &e) {
+        LOGE("Error:%{public}s", e.what());
+        res = false;
+        std::filesystem::remove_all("/data/service/el2/100/hmdfs/account/data/com.example.app.symlinkentry");
+    }
+
+    EXPECT_TRUE(res == true);
+    GTEST_LOG_(INFO) << "DaemonTest_UMountDisShareFile_1300 end";
+}
+
+/**
+ * @tc.name: DaemonTest_UMountDisShareFile_1400
+ * @tc.desc: Verify UMountDisShareFile rejects remote_share dir escaped via symlink anchor.
+ * @tc.type: SECURITY
+ * @tc.require: SR000H0387
+ */
+HWTEST_F(DaemonTest, DaemonTest_UMountDisShareFile_1400, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonTest_UMountDisShareFile_1400 start";
+    bool res = true;
+
+    try {
+        std::string bundleName = "com.example.app.anchor";
+        int32_t userId = 100;
+        g_getCallingAppUid = INSTALLSUSERID;
+        std::string accountRoot = "/data/service/el2/100/hmdfs/account/data/";
+        std::string remoteShareDir = accountRoot + bundleName + "/.remote_share/";
+        /* bundleName 目录被替换为指向根外的软链：锚定层（ResolveUnderRoot）必须拒绝 */
+        std::filesystem::create_directories(accountRoot + bundleName);
+        std::filesystem::create_directories("/data/local/tmp"); /* 确保软链目标存在，锚定路径确定 */
+        std::filesystem::create_symlink("/data/local/tmp", accountRoot + bundleName + "/.remote_share");
+
+        auto ret = daemon_->UMountDisShareFile(bundleName, userId);
+        EXPECT_EQ(ret, E_PERMISSION_DENIED);
+
+        std::filesystem::remove_all(accountRoot + bundleName);
+    } catch (const exception &e) {
+        LOGE("Error:%{public}s", e.what());
+        res = false;
+        std::filesystem::remove_all("/data/service/el2/100/hmdfs/account/data/com.example.app.anchor");
+    }
+
+    EXPECT_TRUE(res == true);
+    GTEST_LOG_(INFO) << "DaemonTest_UMountDisShareFile_1400 end";
 }
 
 /**
@@ -1348,6 +1460,8 @@ HWTEST_F(DaemonTest, DaemonTest_RequestSendFile_001, TestSize.Level1)
     GTEST_LOG_(INFO) << "DaemonTest_RequestSendFile_001 begin";
     ASSERT_NE(daemon_, nullptr);
     g_getCallingNetworkId = "testNetWork1";
+    std::string validSrcUri = "file://docs/storage/el2/distributedfiles/test.txt";
+    std::string validDstUri = "file://docs/storage/el2/distributedfiles/dst.txt";
     std::vector<DmDeviceInfo> deviceList;
     deviceList.push_back(deviceInfo);
 #ifdef SUPPORT_SAME_ACCOUNT
@@ -1355,7 +1469,7 @@ HWTEST_F(DaemonTest, DaemonTest_RequestSendFile_001, TestSize.Level1)
         .WillOnce(DoAll(SetArgReferee<2>(deviceList), Return(0)));
 #endif
     daemon_->eventHandler_ = nullptr;
-    EXPECT_EQ(daemon_->RequestSendFile("", "", "", ""), E_EVENT_HANDLER);
+    EXPECT_EQ(daemon_->RequestSendFile(validSrcUri, validDstUri, "", ""), E_EVENT_HANDLER);
 
 #ifdef SUPPORT_SAME_ACCOUNT
     EXPECT_CALL(*deviceManagerImplMock_, GetTrustedDeviceList(_, _, _))
@@ -1374,7 +1488,15 @@ HWTEST_F(DaemonTest, DaemonTest_RequestSendFile_001, TestSize.Level1)
     EXPECT_CALL(*deviceManagerImplMock_, GetTrustedDeviceList(_, _, _))
         .WillOnce(DoAll(SetArgReferee<2>(deviceList), Return(0)));
 #endif
-    EXPECT_EQ(daemon_->RequestSendFile("", "", "", ""), ERR_BAD_VALUE);
+    EXPECT_EQ(daemon_->RequestSendFile(validSrcUri, validDstUri, "", ""), ERR_BAD_VALUE);
+    /* srcUri 已收紧为严格校验：空 srcUri fail-early 返回 E_ILLEGAL_URI（防御分支覆盖）。
+     * 注意执行顺序为先权限（GetTrustedDeviceList/IsCallingDeviceTrusted）后路径校验，
+     * 需补 mock 才能到达路径校验分支 */
+#ifdef SUPPORT_SAME_ACCOUNT
+    EXPECT_CALL(*deviceManagerImplMock_, GetTrustedDeviceList(_, _, _))
+        .WillOnce(DoAll(SetArgReferee<2>(deviceList), Return(0)));
+#endif
+    EXPECT_EQ(daemon_->RequestSendFile("", validDstUri, "", ""), E_ILLEGAL_URI);
     GTEST_LOG_(INFO) << "DaemonTest_RequestSendFile_001 end";
 }
 
@@ -1558,11 +1680,15 @@ HWTEST_F(DaemonTest, DaemonTest_GetRealPath_001, TestSize.Level1)
     g_getPhysicalPath = E_OK;
     g_checkValidPath = false;
     info.dirExistFlag = false;
+    /* g_checkValidPath 旋钮已随 CheckValidPath 一并移除（改走真实 ResolveCanonical）；
+     * 以 "./" 段触发 NOT_CANONICAL：词法放行（仅拒 ".."），锚定时 realpath 结果与输入
+     * 不一致（/./data 解析为 /data）→ 确定性拒绝 */
+    g_physicalPath = "/./data/storage/test.txt";
     EXPECT_CALL(*daemon, GetRemoteCopyInfo(_, _, _)).WillOnce(Return(E_OK));
     EXPECT_EQ(daemon_->GetRealPath("", "", physicalPath, info, daemon, "networkId"), E_GET_PHYSICAL_PATH_FAILED);
 
     g_checkValidPath = true;
-    g_physicalPath = "test@test/test";
+    g_physicalPath = "/data/service/el2/100/hmdfs/account/data/com.example.app/";
     info.dirExistFlag = true;
     std::string dstUri = "file://com.example.app/data/storage/el2/distributedfiles/images/1.png";
     EXPECT_CALL(*daemon, GetRemoteCopyInfo(_, _, _)).WillOnce(Return(E_OK));
@@ -1588,7 +1714,7 @@ HWTEST_F(DaemonTest, DaemonTest_CheckCopyRule_001, TestSize.Level1)
     EXPECT_EQ(daemon_->CheckCopyRule(physicalPath, "", hapTokenInfo, true, info), E_GET_PHYSICAL_PATH_FAILED);
 
     g_isFolder = false;
-    physicalPath = "/mnt/hmdfs/100/account/device_view/local/data/com.example.app/docs/1.txt";
+    physicalPath = "/./data/storage/test.txt";
     info.dirExistFlag = false;
     g_checkValidPath = false;
     EXPECT_EQ(daemon_->CheckCopyRule(physicalPath, "", hapTokenInfo, true, info), E_GET_PHYSICAL_PATH_FAILED);
@@ -1599,19 +1725,19 @@ HWTEST_F(DaemonTest, DaemonTest_CheckCopyRule_001, TestSize.Level1)
     EXPECT_EQ(daemon_->CheckCopyRule(physicalPath, "", hapTokenInfo, false, info), E_GET_PHYSICAL_PATH_FAILED);
 
     g_isFolder = true;
-    physicalPath = "/mnt/hmdfs/100/account/device_view/local/data/com.example.app/docs/1.txt";
+    physicalPath = "/./data/storage/test.txt";
     info.dirExistFlag = true;
     g_checkValidPath = false;
     EXPECT_EQ(daemon_->CheckCopyRule(physicalPath, "", hapTokenInfo, true, info), E_GET_PHYSICAL_PATH_FAILED);
 
     g_isFolder = true;
-    physicalPath = "te@st";
+    physicalPath = "/mnt/hmdfs/100/account/device_view/local/data/com.example.app/docs";
     info.dirExistFlag = true;
     std::string dstUri = "file://docs/data/storage/el2/distributedfiles/images/1.png";
     EXPECT_EQ(daemon_->CheckCopyRule(physicalPath, dstUri, hapTokenInfo, false, info), E_OK);
 
     g_isFolder = false;
-    physicalPath = "tes@t/test";
+    physicalPath = "/mnt/hmdfs/100/account/device_view/local/data/com.example.app/docs/te@st";
     info.dirExistFlag = false;
     g_checkValidPath = true;
     dstUri = "file://media/data/storage/el2/distributedfiles/images/1.png";
@@ -1667,7 +1793,7 @@ HWTEST_F(DaemonTest, DaemonTest_CheckCopyRule_002, TestSize.Level1)
               E_GET_PHYSICAL_PATH_FAILED); // 4 7 15 18
 
     g_isFolder = true;
-    physicalPath = "te@st";
+    physicalPath = "/mnt/hmdfs/100/account/device_view/local/data/com.example.app/docs";
     info.dirExistFlag = true;
     hapTokenInfo.userID = 100;
     g_checkValidPath = true;
@@ -1704,7 +1830,8 @@ HWTEST_F(DaemonTest, DaemonTest_GetRemoteCopyInfo_001, TestSize.Level1)
     EXPECT_CALL(*deviceManagerImplMock_, GetTrustedDeviceList(_, _, _))
         .WillOnce(DoAll(SetArgReferee<2>(deviceList), Return(0)));
 #endif
-    EXPECT_CALL(*softBusSessionListenerMock_, GetRealPath(_)).WillOnce(Return("test"));
+    /* 生产形态：GetRealPath 产物恒为绝对物理路径（相对占位会被 POLICY_PHYSICAL 正确拒绝） */
+    EXPECT_CALL(*softBusSessionListenerMock_, GetRealPath(_)).WillOnce(Return("/data/test/files/src.txt"));
     EXPECT_EQ(daemon_->GetRemoteCopyInfo("", isSrcFile, srcIsDir), E_OK);
     GTEST_LOG_(INFO) << "DaemonTest_GetRemoteCopyInfo_001 end";
 }
@@ -1810,6 +1937,8 @@ HWTEST_F(DaemonTest, DaemonTest_Copy_001, TestSize.Level1)
 
     sptr<DaemonMock> daemon = new (std::nothrow) DaemonMock();
     ASSERT_TRUE(daemon != nullptr) << "daemon assert failed!";
+    std::string copySrcUri = "file://docs/storage/el2/distributedfiles/test.txt";
+    std::string copyDstUri = "file://docs/storage/el2/distributedfiles/dst.txt";
 
     string srcUri = "file://docs/storage/media/100/local/files/Docs/../A/1.txt";
     string destPath = "/storage/media/100/local/files/Docs/aa1/";
@@ -1826,28 +1955,32 @@ HWTEST_F(DaemonTest, DaemonTest_Copy_001, TestSize.Level1)
     EXPECT_EQ(daemon_->Copy(srcUri, destPath, daemon, "", "networkId"), E_INVAL_ARG);
 
     EXPECT_CALL(*deviceManagerImplMock_, GetLocalDeviceInfo(_, _)).WillOnce(Return(ERR_BAD_VALUE));
-    EXPECT_EQ(daemon_->Copy("", "", daemon, "", "networkId"), E_GET_DEVICE_ID);
+    EXPECT_EQ(daemon_->Copy(copySrcUri, copyDstUri, daemon, "", "networkId"), E_GET_DEVICE_ID);
+
+    /* srcUri 已收紧为严格校验：空 srcUri fail-early 返回 E_INVAL_ARG（防御分支覆盖），
+     * 拒绝先于 GetLocalDeviceInfo，无需 mock */
+    EXPECT_EQ(daemon_->Copy("", copyDstUri, daemon, "", "networkId"), E_INVAL_ARG);
 
     EXPECT_CALL(*deviceManagerImplMock_, GetLocalDeviceInfo(_, _)).WillRepeatedly(Return(E_OK));
     g_checkSrcPermission = false;
-    EXPECT_EQ(daemon_->Copy("", "", daemon, "", "networkId"), ERR_ACL_FAILED);
+    EXPECT_EQ(daemon_->Copy(copySrcUri, copyDstUri, daemon, "", "networkId"), ERR_ACL_FAILED);
 
     g_checkSrcPermission = true;
     g_getLocalAccountInfo = false;
-    EXPECT_EQ(daemon_->Copy("", "", daemon, "", "networkId"), ERR_ACL_FAILED);
+    EXPECT_EQ(daemon_->Copy(copySrcUri, copyDstUri, daemon, "", "networkId"), ERR_ACL_FAILED);
 
     g_checkSrcPermission = true;
     g_getLocalAccountInfo = true;
     EXPECT_CALL(*daemon, RequestSendFileACL(_, _, _, _, _)).WillOnce(Return(ERR_BAD_VALUE));
-    EXPECT_EQ(daemon_->Copy("", "", daemon, "", "networkId"), E_SA_LOAD_FAILED);
+    EXPECT_EQ(daemon_->Copy(copySrcUri, copyDstUri, daemon, "", "networkId"), E_SA_LOAD_FAILED);
 
     g_isRemoteDfsVersionLowerThanGiven = true;
     EXPECT_CALL(*daemon, RequestSendFile(_, _, _, _)).WillOnce(Return(ERR_BAD_VALUE));
-    EXPECT_EQ(daemon_->Copy("", "", daemon, "", "networkId"), E_SA_LOAD_FAILED);
+    EXPECT_EQ(daemon_->Copy(copySrcUri, copyDstUri, daemon, "", "networkId"), E_SA_LOAD_FAILED);
 
     EXPECT_CALL(*deviceManagerImplMock_, GetLocalDeviceInfo(_, _)).WillOnce(Return(E_OK));
     EXPECT_CALL(*daemon, RequestSendFile(_, _, _, _)).WillOnce(Return(E_OK));
-    EXPECT_EQ(daemon_->Copy("", "", daemon, "", "networkId"), E_OK);
+    EXPECT_EQ(daemon_->Copy(copySrcUri, copyDstUri, daemon, "", "networkId"), E_OK);
 
     GTEST_LOG_(INFO) << "DaemonTest_Copy_001 end";
 }
@@ -1894,7 +2027,15 @@ HWTEST_F(DaemonTest, DaemonTest_PushAsset_001, TestSize.Level1)
     EXPECT_EQ(daemon_->PushAsset(userId, nullptr, nullptr), E_ILLEGAL_URI);
     EXPECT_EQ(daemon_->PushAsset(userId, assetObj, nullptr), E_ILLEGAL_URI);
     EXPECT_EQ(daemon_->PushAsset(userId, nullptr, assetSendCallback), E_ILLEGAL_URI);
-    EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_NULLPTR);
+    /* IPC 直控组件字段按生产形态填合法值，使参数校验通过、后续分支可达
+     * （空占位值会被 CheckPushAssetParamValid 的组件校验前置拒绝）。
+     * 注：taskId = srcBundleName_ + sessionId_ 在参数校验后恒非空，
+     * PreparePushAsset 的 taskId.empty()（E_NULLPTR）分支已不可达并移除；
+     * 参数合法 + 未启动 eventHandler 的自然结果是 E_EVENT_HANDLER */
+    assetObj->srcBundleName_ = "com.example.app";
+    assetObj->dstBundleName_ = "com.example.app";
+    assetObj->sessionId_ = "session100";
+    EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_EVENT_HANDLER);
 
     ASSERT_NE(assetObj, nullptr);
     assetObj->srcBundleName_ = "test";
@@ -1922,6 +2063,9 @@ HWTEST_F(DaemonTest, DaemonTest_PushAsset_002, TestSize.Level1)
     DevslDispatcher::devslMap_.insert(make_pair("test", static_cast<int32_t>(SecurityLabel::S4)));
     assetObj->uris_.push_back("file://com.example.app/data/storage/el2/distributedfiles/docs/1.txt");
     assetObj->srcBundleName_ = "com.example.app";
+    /* dstBundleName_/sessionId_ 为 IPC 直控字段，按生产形态填合法值过组件校验 */
+    assetObj->dstBundleName_ = "com.example.app";
+    assetObj->sessionId_ = "session100";
     sptr<IAssetSendCallback> assetSendCallback = new (std::nothrow) IAssetSendCallbackMock();
     ASSERT_TRUE(assetSendCallback != nullptr) << "assetSendCallback assert failed!";
     g_getPhysicalPath = E_OK;
@@ -1936,6 +2080,48 @@ HWTEST_F(DaemonTest, DaemonTest_PushAsset_002, TestSize.Level1)
     sleep(1);
     AssetCallbackManager::GetInstance().RemoveSendCallback(assetObj->srcBundleName_);
     GTEST_LOG_(INFO) << "DaemonTest_PushAsset_002 end";
+}
+
+/**
+ * @tc.name: DaemonTest_PushAsset_003
+ * @tc.desc: verify PushAsset rejects invalid dstBundleName_ from IPC parcel.
+ * @tc.type: FUNC
+ * @tc.require: I7TDJK
+ */
+HWTEST_F(DaemonTest, DaemonTest_PushAsset_003, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonTest_PushAsset_003 begin";
+    ASSERT_NE(daemon_, nullptr);
+    daemon_->StartEventHandler();
+    int32_t userId = 100;
+    sptr<AssetObj> assetObj(new (std::nothrow) AssetObj());
+    ASSERT_TRUE(assetObj != nullptr) << "assetObj assert failed!";
+    assetObj->dstNetworkId_ = "test";
+    DevslDispatcher::devslMap_.clear();
+    DevslDispatcher::devslMap_.insert(make_pair("test", static_cast<int32_t>(SecurityLabel::S4)));
+    assetObj->uris_.push_back("file://com.example.app/data/storage/el2/distributedfiles/docs/1.txt");
+    assetObj->srcBundleName_ = "com.example.app";
+    assetObj->dstBundleName_ = "../evil";
+    sptr<IAssetSendCallback> assetSendCallback = new (std::nothrow) IAssetSendCallbackMock();
+    ASSERT_TRUE(assetSendCallback != nullptr) << "assetSendCallback assert failed!";
+    EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_ILLEGAL_URI);
+
+    /* 含特殊字符的合法 bundleName（仅校验穿越，不做字符白名单） */
+    assetObj->dstBundleName_ = "com|evil";
+    EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_OK);
+
+    /* srcBundleName 穿越（IPC 直控字段，其余字段保持合法使 src 侧校验首先命中） */
+    assetObj->dstBundleName_ = "com.example.app";
+    assetObj->srcBundleName_ = "../evil";
+    EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_ILLEGAL_URI);
+    assetObj->srcBundleName_ = "com.example.app";
+
+    /* sessionId 穿越（其余字段合法） */
+    assetObj->sessionId_ = "../session";
+    EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_ILLEGAL_URI);
+    assetObj->sessionId_ = "session100";
+
+    GTEST_LOG_(INFO) << "DaemonTest_PushAsset_003 end";
 }
 
 /**
@@ -2466,6 +2652,19 @@ HWTEST_F(DaemonTest, DaemonTest_RegisterFileDfsListener_002, TestSize.Level1)
     int32_t result = daemon_->RegisterFileDfsListener(emptyInstanceId, listener);
     EXPECT_EQ(result, E_INVAL_ARG_NAPI);
 
+    /* instanceId 组件校验反例：穿越分量/超长/编码穿越 */
+    std::string evilInstanceId = "../etc";
+    result = daemon_->RegisterFileDfsListener(evilInstanceId, listener);
+    EXPECT_EQ(result, E_INVAL_ARG_NAPI);
+
+    evilInstanceId = "..%2f..%2fetc";
+    result = daemon_->RegisterFileDfsListener(evilInstanceId, listener);
+    EXPECT_EQ(result, E_INVAL_ARG_NAPI);
+
+    evilInstanceId = std::string(300, 'a');
+    result = daemon_->RegisterFileDfsListener(evilInstanceId, listener);
+    EXPECT_EQ(result, E_INVAL_ARG_NAPI);
+
     GTEST_LOG_(INFO) << "DaemonTest_RegisterFileDfsListener_002 end";
 }
 
@@ -2937,11 +3136,12 @@ HWTEST_F(DaemonTest, DaemonTest_HandleDestinationPathAndPermissions_004, TestSiz
     std::string dstUri = "file://docs/storage/media/100/local/files/Docs/test.txt";
     bool isSrcFile = true;
 
-    // Test CheckCopyRule failure
+    // Test CheckCopyRule failure: 以 "./" 段触发 NOT_CANONICAL（realpath 解析结果与输入
+    // 不一致）。注：bundleName 穿越由真实 GetBundleName 提取后经组件校验拒绝（生产
+    // fail-closed 已冒烟验证），本用例的 GetBundleName 为 mock（恒返合法值），不走该分支
     g_getHapTokenInfo = Security::AccessToken::AccessTokenKitRet::RET_SUCCESS;
     g_getPhysicalPath = E_OK;
-    g_physicalPath = "/data/storage/test.txt";
-    g_checkValidPath = false;
+    g_physicalPath = "/./data/storage/test.txt";
     int32_t ret = daemon_->HandleDestinationPathAndPermissions(dstUri, isSrcFile, info, physicalPath);
     EXPECT_EQ(ret, E_GET_PHYSICAL_PATH_FAILED);
 
@@ -2966,7 +3166,7 @@ HWTEST_F(DaemonTest, DaemonTest_HandleDestinationPathAndPermissions_005, TestSiz
     // Test success case
     g_getHapTokenInfo = Security::AccessToken::AccessTokenKitRet::RET_SUCCESS;
     g_getPhysicalPath = E_OK;
-    g_physicalPath = "/data/storage/test.txt";
+    g_physicalPath = "/mnt/hmdfs/100/account/device_view/local/data/com.example.app/docs/test.txt";
     g_checkValidPath = true;
     g_isFolder = false;
     int32_t ret = daemon_->HandleDestinationPathAndPermissions(dstUri, isSrcFile, info, physicalPath);
@@ -2993,7 +3193,7 @@ HWTEST_F(DaemonTest, DaemonTest_HandleDestinationPathAndPermissions_006, TestSiz
     // Test with folder destination
     g_getHapTokenInfo = Security::AccessToken::AccessTokenKitRet::RET_SUCCESS;
     g_getPhysicalPath = E_OK;
-    g_physicalPath = "/data/storage/test";
+    g_physicalPath = "/mnt/hmdfs/100/account/device_view/local/data/com.example.app/docs";
     g_checkValidPath = true;
     g_isFolder = true;
     int32_t ret = daemon_->HandleDestinationPathAndPermissions(dstUri, isSrcFile, info, physicalPath);

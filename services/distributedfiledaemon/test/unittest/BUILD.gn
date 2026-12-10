@@ -72,6 +72,37 @@ ohos_unittest("device_info_test") {
   }
 }
 
+ohos_unittest("path_guard_test") {
+  branch_protector_ret = "pac_ret"
+  sanitize = {
+    integer_overflow = true
+    cfi = true
+    cfi_cross_dso = true
+    debug = false
+  }
+
+  module_out_path = module_output_path
+
+  sources = [
+    "${services_path}/distributedfiledaemon/src/path_guard.cpp",
+    "path_guard/path_guard_test.cpp",
+  ]
+
+  include_dirs = [ "${distributedfile_path}/utils/log/include" ]
+
+  configs = [
+    ":module_private_config",
+    "${utils_path}:compiler_configs",
+  ]
+
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gmock_main",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+  ]
+}
+
 ohos_unittest("device_manager_agent_sup_test") {
   branch_protector_ret = "pac_ret"
   sanitize = {
@@ -1584,6 +1615,7 @@ group("unittest") {
       ":device_info_test",
       ":device_manager_agent_sup_test",
       ":device_manager_agent_test",
+      ":path_guard_test",
       ":devsl_dispatcher_test",
       ":hi_audit_test",
       ":kernel_talker_test",
