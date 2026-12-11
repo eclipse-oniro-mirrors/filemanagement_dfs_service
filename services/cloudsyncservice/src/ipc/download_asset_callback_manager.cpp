@@ -32,6 +32,7 @@ void DownloadAssetCallbackManager::AddCallback(const sptr<IDownloadAssetCallback
     if (callback == nullptr) {
         return;
     }
+    std::lock_guard<std::mutex> lock(callbackMutex_);
     callbackProxy_ = callback;
     auto remoteObject = callback->AsObject();
     auto deathCb = [this](const wptr<IRemoteObject> &obj) {
