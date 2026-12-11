@@ -2106,8 +2106,10 @@ HWTEST_F(DaemonTest, DaemonTest_PushAsset_003, TestSize.Level1)
     ASSERT_TRUE(assetSendCallback != nullptr) << "assetSendCallback assert failed!";
     EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_ILLEGAL_URI);
 
-    /* 含特殊字符的合法 bundleName（仅校验穿越，不做字符白名单） */
+    /* 含特殊字符的合法 bundleName（仅校验穿越，不做字符白名单）；
+     * sessionId_ 需同时设合法值（空串会被组件校验前置拒绝） */
     assetObj->dstBundleName_ = "com|evil";
+    assetObj->sessionId_ = "session100";
     EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_OK);
 
     /* srcBundleName 穿越（IPC 直控字段，其余字段保持合法使 src 侧校验首先命中） */
