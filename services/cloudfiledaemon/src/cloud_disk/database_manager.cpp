@@ -34,13 +34,10 @@ shared_ptr<CloudDiskRdbStore> DatabaseManager::GetRdbStore(const string &bundleN
         std::unique_lock<std::shared_mutex> wLock(nonCloudLock_);
         nonCloudBundles_.erase(key);
     }
-    std::unique_lock<std::shared_mutex> wLock(mapLock_, std::defer_lock);
-
-    wLock.lock();
+    std::unique_lock<std::shared_mutex> wLock(mapLock_);
     if (rdbMap_.find(key) == rdbMap_.end()) {
         rdbMap_[key] = make_shared<CloudDiskRdbStore>(bundleName, userId);
     }
-    wLock.unlock();
 
     return rdbMap_[key];
 }
