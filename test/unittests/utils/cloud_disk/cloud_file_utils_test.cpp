@@ -14,6 +14,9 @@
  */
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <sys/xattr.h>
+#include <unistd.h>
+#include <cstdlib>
 
 #include "cloud_file_utils.h"
 #include "fuse_assistant.h"
@@ -128,9 +131,13 @@ HWTEST_F(CloudFileUtilsTest, DfsService_CloudDisk_GetLocalFilePath_007, TestSize
     string bundleName;
     int32_t userId = 0;
     string  ret = CloudFileUtils::GetLocalFilePath(cloudId, bundleName, userId);
-    EXPECT_EQ((ret == ""), false);
+    EXPECT_EQ((ret == ""), true);
 
     userId = -1;
+    ret = CloudFileUtils::GetLocalFilePath(cloudId, bundleName, userId);
+    EXPECT_EQ((ret == ""), true);
+
+    cloudId = "123456789";
     ret = CloudFileUtils::GetLocalFilePath(cloudId, bundleName, userId);
     EXPECT_EQ((ret == ""), false);
 }
@@ -204,6 +211,76 @@ HWTEST_F(CloudFileUtilsTest, DfsService_CloudDisk_GetCloudId_014, TestSize.Level
     dfsPath = "/data/service/el1/public/cloudfile/cloud_data_statistic";
     cloudId = CloudFileUtils::GetCloudId(dfsPath);
     EXPECT_EQ((cloudId == ""), true);
+}
+
+/**
+ * @tc.name: DfsService_CloudDisk_IsValidCloudId_015
+ * @tc.desc: Verify the IsValidCloudId function.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(CloudFileUtilsTest, DfsService_CloudDisk_IsValidCloudId_015, TestSize.Level0)
+{
+    EXPECT_EQ(CloudFileUtils::IsValidCloudId(""), false);
+    EXPECT_EQ(CloudFileUtils::IsValidCloudId(string(50, 'a')), true);
+    EXPECT_EQ(CloudFileUtils::IsValidCloudId(string(51, 'a')), false);
+    EXPECT_EQ(CloudFileUtils::IsValidCloudId("abc/def"), false);
+    EXPECT_EQ(CloudFileUtils::IsValidCloudId("abc\\def"), false);
+    EXPECT_EQ(CloudFileUtils::IsValidCloudId(".abc"), false);
+    EXPECT_EQ(CloudFileUtils::IsValidCloudId("rootId"), true);
+    EXPECT_EQ(CloudFileUtils::IsValidCloudId("123456789"), true);
+}
+
+/**
+ * @tc.name: DfsService_CloudDisk_GetCloudId_016
+ * @tc.desc: Verify GetCloudId with real user.cloud.cloudid xattr on a temp file:
+ *           valid cloudId round-trips; invalid cloudId (separator/overlength) is rejected.
+ * @tc.type: FUNC
+ * @tc.require: issueNumber
+ */
+HWTEST_F(CloudFileUtilsTest, DfsService_CloudDisk_GetCloudId_016, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DfsService_CloudDisk_GetCloudId_016 start";
+    string candidates[] = {"/data/cloud_file_utils_cloudid_XXXXXX",
+                           "/tmp/cloud_file_utils_cloudid_XXXXXX"};
+    string path;
+    int fd = -1;
+    for (auto &candidate : candidates) {
+        fd = mkstemp(candidate.data());
+        if (fd >= 0) {
+            path = candidate;
+            break;
+        }
+    }
+    ASSERT_GE(fd, 0) << "no writable temp dir for xattr round-trip";
+    close(fd);
+
+    const string validCloudId = "cloudIdRoundTrip001";
+    if (setxattr(path.c_str(), "user.cloud.cloudid", validCloudId.c_str(),
+                 validCloudId.length(), 0) != 0) {
+        unlink(path.c_str());
+        GTEST_SKIP() << "fs does not support user xattr, errno: " << errno;
+    }
+
+    try {
+        string cloudId = CloudFileUtils::GetCloudId(path);
+        EXPECT_EQ(cloudId, validCloudId);
+
+        string invalidCloudId = "bad/cloudId";
+        ASSERT_EQ(setxattr(path.c_str(), "user.cloud.cloudid", invalidCloudId.c_str(),
+                           invalidCloudId.length(), 0), 0);
+        EXPECT_EQ(CloudFileUtils::GetCloudId(path), "");
+
+        invalidCloudId = string(51, 'a');
+        ASSERT_EQ(setxattr(path.c_str(), "user.cloud.cloudid", invalidCloudId.c_str(),
+                           invalidCloudId.length(), 0), 0);
+        EXPECT_EQ(CloudFileUtils::GetCloudId(path), "");
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "DfsService_CloudDisk_GetCloudId_016 failed";
+    }
+    unlink(path.c_str());
+    GTEST_LOG_(INFO) << "DfsService_CloudDisk_GetCloudId_016 end";
 }
 
 #if !defined(EMULATOR) && defined(CLOUD_ADAPTER_ENABLED)

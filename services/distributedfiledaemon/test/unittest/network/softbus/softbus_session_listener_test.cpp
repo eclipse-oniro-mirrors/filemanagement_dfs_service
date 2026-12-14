@@ -41,6 +41,10 @@ const string TEST_ERR_URI = "file://com.demo.a/data/test/el2/base/files/test2.tx
 const string TEST_MEDIA_URI = "file://media/data/test/el2/base/files/test.txt";
 const string TEST_PATH = "/data/test/tdd";
 const string TEST_ERR_PATH = "/data/test2/";
+const string TEST_LINK_URI = "file://com.demo.a/data/test/el2/base/files/link.txt";
+const string TEST_LINK_PATH = "/data/test/tdd_link";
+const string TEST_NONEXIST_URI = "file://com.demo.a/data/test/el2/base/files/notexist.txt";
+const string TEST_NONEXIST_PATH = "/data/test/tdd/notexist.txt";
 const string TEST_NETWORKID = "45656596896323231";
 const string TEST_NETWORKID_TWO = "45656596896323232";
 }
@@ -61,6 +65,16 @@ int32_t SandboxHelper::GetPhysicalPath(const std::string &fileUri, const std::st
 
     if (fileUri == TEST_MEDIA_URI) {
         physicalPath = "";
+        return E_OK;
+    }
+
+    if (fileUri == TEST_LINK_URI) {
+        physicalPath = TEST_LINK_PATH;
+        return E_OK;
+    }
+
+    if (fileUri == TEST_NONEXIST_URI) {
+        physicalPath = TEST_NONEXIST_PATH;
         return E_OK;
     }
 
@@ -125,6 +139,7 @@ void SoftBusSessionListenerTest::SetUpTestCase(void)
     SocketMock::dfsSocket = socketMock_;
     mode_t mode = (S_IRWXU | S_IRWXG | S_IRWXO); // 00777
     OHOS::Storage::DistributedFile::Utils::ForceCreateDirectory(TEST_PATH, mode);
+    symlink(TEST_PATH.c_str(), TEST_LINK_PATH.c_str());
 }
 
 void SoftBusSessionListenerTest::TearDownTestCase(void)
@@ -132,6 +147,7 @@ void SoftBusSessionListenerTest::TearDownTestCase(void)
     GTEST_LOG_(INFO) << "TearDownTestCase";
     SocketMock::dfsSocket = nullptr;
     socketMock_ = nullptr;
+    unlink(TEST_LINK_PATH.c_str());
     OHOS::Storage::DistributedFile::Utils::ForceRemoveDirectory(TEST_PATH);
 }
 /**
@@ -201,6 +217,30 @@ HWTEST_F(SoftBusSessionListenerTest, SoftBusSessionListenerTest_GetRealPath_0100
     realPath = SoftBusSessionListener::GetRealPath(testUri5);
     EXPECT_EQ(realPath, "");
     GTEST_LOG_(INFO) << "SoftBusSessionListenerTest_GetRealPath_0100 end";
+}
+
+/**
+ * @tc.name: SoftBusSessionListenerTest_GetRealPath_0200
+ * @tc.desc: realpath probe failure / non-canonical (symlink) rejection / canonical positive.
+ * @tc.type: FUNC
+ * @tc.require: I9JKYU
+ */
+HWTEST_F(SoftBusSessionListenerTest, SoftBusSessionListenerTest_GetRealPath_0200, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "SoftBusSessionListenerTest_GetRealPath_0200 start";
+    string netWorkId = "?networkid=454553656565656656";
+    /* 路径不存在：realpath 探针失败分支 */
+    string realPath = SoftBusSessionListener::GetRealPath(TEST_NONEXIST_URI + netWorkId);
+    EXPECT_EQ(realPath, "");
+
+    /* 存在但为软链：解析结果与输入不一致，非规范拒绝分支 */
+    realPath = SoftBusSessionListener::GetRealPath(TEST_LINK_URI + netWorkId);
+    EXPECT_EQ(realPath, "");
+
+    /* 存在且规范：返回被校验字符串 */
+    realPath = SoftBusSessionListener::GetRealPath(TEST_URI + netWorkId);
+    EXPECT_EQ(realPath, TEST_PATH);
+    GTEST_LOG_(INFO) << "SoftBusSessionListenerTest_GetRealPath_0200 end";
 }
 
 /**

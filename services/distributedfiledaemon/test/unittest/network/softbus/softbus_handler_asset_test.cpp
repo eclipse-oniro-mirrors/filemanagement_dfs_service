@@ -462,7 +462,7 @@ HWTEST_F(SoftBusHandlerAssetTest, SoftBusHandlerAssetTest_AssetSendFile_0100, Te
     EXPECT_CALL(*deviceManagerImplMock_, GetTrustedDeviceList(_, _, _))
         .WillOnce(DoAll(SetArgReferee<2>(deviceList), Return(0)));
     EXPECT_CALL(*socketMock_, SendFile(_, _, _, _)).WillOnce(Return(-1));
-    file = "demoA/test";
+    file = "/data/local/tmp/demoA/test";
     EXPECT_EQ(softBusHandlerAsset.AssetSendFile(0, file, true), -1);
 
     EXPECT_CALL(*deviceManagerImplMock_, GetTrustedDeviceList(_, _, _))
@@ -758,6 +758,13 @@ HWTEST_F(SoftBusHandlerAssetTest, SoftBusHandlerAssetTest_ExtractFile_0100, Test
     std::string result = softBusHandlerAsset.ExtractFile(unZipFile, relativePath);
     unzClose(unZipFile);
     EXPECT_EQ(result, testFileName);
+    /* dir 无尾斜杠变体：入口规范化应补齐分隔符，结果与带尾斜杠一致（防御分支覆盖） */
+    unzFile unZipFile2 = unzOpen64(zipFileName.c_str());
+    ASSERT_TRUE(unZipFile2 != nullptr) << "SoftBusHandlerAssetTest_ExtractFile_0100 unZipFile2 assert failed!";
+    std::string noSlashDir = relativePath.substr(0, relativePath.size() - 1);
+    std::string result2 = softBusHandlerAsset.ExtractFile(unZipFile2, noSlashDir);
+    unzClose(unZipFile2);
+    EXPECT_EQ(result2, testFileName);
     if (!ForceRemoveDirectoryBMS(relativePath)) {
         GTEST_LOG_(INFO) << "SoftBusHandlerAssetTest_ExtractFile_0100 ForceRemoveDirectoryBMS relativePath failed!";
     }
@@ -853,10 +860,48 @@ HWTEST_F(SoftBusHandlerAssetTest, SoftBusHandlerAssetTest_ExtractFile_0700, Test
         std::ifstream vf(victimFile);
         std::getline(vf, afterContent);
     }
-    EXPECT_EQ(result, "") << "should reject symlink component";
+    EXPECT_EQ(result, "");
     EXPECT_EQ(afterContent, originalContent) << "victim file must not be overwritten";
     ForceRemoveDirectoryBMS(baseDir);
     GTEST_LOG_(INFO) << "SoftBusHandlerAssetTest_ExtractFile_0700 end";
+}
+
+/**
+ * @tc.name: SoftBusHandlerAssetTest_ExtractFile_0800
+ * @tc.desc: Verify ExtractFile rejects silently truncated zip entry name (>= BUFFER_SIZE).
+ * @tc.type: SECURITY
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(SoftBusHandlerAssetTest, SoftBusHandlerAssetTest_ExtractFile_0800, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "SoftBusHandlerAssetTest_ExtractFile_0800 start";
+    auto &&softBusHandlerAsset = SoftBusHandlerAsset::GetInstance();
+
+    std::string baseDir = "/data/local/tmp/assetTrunc_0800/";
+    std::string zipFileName = baseDir + "attack.zip";
+    /* 超过 512 字节缓冲的 entry 真实名：minizip 会按缓冲静默截断，
+     * 截断后的名字可能拼出非预期路径——必须直接拒绝 */
+    std::string longEntryName(600, 'a');
+
+    ForceRemoveDirectoryBMS(baseDir);
+    ASSERT_TRUE(ForceCreateDirectory(baseDir.c_str()));
+
+    zipFile zf = zipOpen64(zipFileName.c_str(), APPEND_STATUS_CREATE);
+    ASSERT_TRUE(zf != nullptr);
+    ASSERT_EQ(zipOpenNewFileInZip3_64(zf, longEntryName.c_str(), NULL, NULL, 0, NULL, 0, NULL,
+        Z_DEFLATED, 0, 0, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, NULL, 0, 0), ZIP_OK);
+    ASSERT_EQ(zipWriteInFileInZip(zf, "x", 1), ZIP_OK);
+    zipCloseFileInZip(zf);
+    zipClose(zf, NULL);
+
+    unzFile unZipFile = unzOpen64(zipFileName.c_str());
+    ASSERT_TRUE(unZipFile != nullptr);
+    std::string result = softBusHandlerAsset.ExtractFile(unZipFile, baseDir);
+    unzClose(unZipFile);
+
+    EXPECT_EQ(result, "") << "truncated entry name must be rejected";
+    ForceRemoveDirectoryBMS(baseDir);
+    GTEST_LOG_(INFO) << "SoftBusHandlerAssetTest_ExtractFile_0800 end";
 }
 
 /**

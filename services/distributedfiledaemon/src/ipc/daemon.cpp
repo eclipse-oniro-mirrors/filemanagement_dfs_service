@@ -33,7 +33,6 @@
 #include "connect_count/connect_count.h"
 #include "connection_detector.h"
 #include "control_cmd_parser.h"
-#include "copy/file_size_utils.h"
 #include "copy/remote_file_copy_manager.h"
 #include "device/device_manager_agent.h"
 #include "device/device_profile_adapter.h"
@@ -53,6 +52,7 @@
 #include "network/softbus/softbus_session_dispatcher.h"
 #include "network/softbus/softbus_session_listener.h"
 #include "network/softbus/softbus_session_pool.h"
+#include "path_guard.h"
 #include "radar_report.h"
 #include "remote_file_share.h"
 #include "sandbox_helper.h"
@@ -99,7 +99,6 @@ constexpr const char* HMDFS_FATH = "/storage/hmdfs/";
 constexpr DfsVersion FILEMANAGER_VERSION = {6, 0, 1};
 constexpr int32_t MIN_NETWORKID_LENGTH = 16;
 constexpr int32_t MAX_IPC_THREAD_NUM = 32;
-constexpr size_t MAX_INSTANCE_ID_LEN = 256;
 constexpr uint64_t VALID_DISPLAYID = 0;
 } // namespace
 
@@ -549,8 +548,11 @@ int32_t Daemon::RequestSendFile(const std::string &srcUri,
         return FileManagement::E_PERMISSION_DENIED;
     }
 #endif
-    if (!FileSizeUtils::IsPathValid(FileSizeUtils::GetRealUri(srcUri)) ||
-        !FileSizeUtils::IsPathValid(FileSizeUtils::GetRealUri(dstPath))) {
+    /* srcUri 严格校验（生产恒为框架 URI，空串直接拒绝 fail-early）；dstPath 的空串为该
+     * RPC 链路既有"未指定"哨兵值（非 media/docs authority 流程恒为空，由下游
+     * ExecuteRequestSendFile 对空参自行 fail-closed）——仅 dstPath 豁免空串 */
+    if (PathGuard::CheckPathString(srcUri, PathGuard::POLICY_URI) != PathGuard::PathIssue::OK ||
+        (!dstPath.empty() && PathGuard::CheckPathString(dstPath, PathGuard::POLICY_URI) != PathGuard::PathIssue::OK)) {
         LOGE("Path is forbidden");
         RadarParaInfo info = {"RequestSendFile", ReportLevel::INNER, DfxBizStage::SOFTBUS_COPY,
             DEFAULT_PKGNAME, "", E_ILLEGAL_URI, "path is forbidden"};
@@ -614,6 +616,14 @@ int32_t Daemon::GetPhysicalPath(const std::string &uri, const std::string &netwo
             DEFAULT_PKGNAME, networkId, EINVAL, "Get path failed"};
         RadarReportAdapter::GetInstance().ReportFileAccessAdapter(radarInfo);
         LOGE("Get path failed, invalid uri");
+        return EINVAL;
+    }
+    /* src 物理路径二次校验：GetPhysicalPath 解码后拼接的 ../ 残留在此拦截 */
+    if (PathGuard::CheckPathString(physicalPath, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK) {
+        RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
+        RadarParaInfo radarInfo = {"PrepareSession", ReportLevel::INTERFACE, DfxBizStage::HMDFS_COPY,
+            DEFAULT_PKGNAME, networkId, EINVAL, "src physical path forbidden"};
+        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(radarInfo);
         return EINVAL;
     }
     return E_OK;
@@ -815,7 +825,7 @@ int32_t Daemon::HandleDestinationPathAndPermissions(const std::string &dstUri,
         RadarReportAdapter::GetInstance().ReportFileAccessAdapter(radarInfo);
         return E_GET_PHYSICAL_PATH_FAILED;
     }
-    if (!FileSizeUtils::IsPathValid(physicalPath)) {
+    if (PathGuard::CheckPathString(physicalPath, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK) {
         LOGE("Path is forbidden");
         RadarParaInfo radarInfo = {"HandleDestinationPathAndPermissions", ReportLevel::INNER, DfxBizStage::SOFTBUS_COPY,
             DEFAULT_PKGNAME, "", E_ILLEGAL_URI, "path is forbidden"};
@@ -841,7 +851,6 @@ int32_t Daemon::CheckCopyRule(std::string &physicalPath,
                               const bool &isSrcFile,
                               HmdfsInfo &info)
 {
-    auto checkPath = physicalPath;
     if (isSrcFile && !Utils::IsFolder(physicalPath)) {
         auto pos = physicalPath.rfind('/');
         if (pos == std::string::npos) {
@@ -851,36 +860,34 @@ int32_t Daemon::CheckCopyRule(std::string &physicalPath,
         physicalPath = physicalPath.substr(0, pos);
     }
 
-    std::error_code errCode;
-    if (!std::filesystem::exists(physicalPath, errCode) && info.dirExistFlag) {
-        LOGI("Not CheckValidPath");
-    } else {
-        auto pos = checkPath.rfind('/');
-        if (pos == std::string::npos) {
-            LOGE("invalid file path");
-            return E_GET_PHYSICAL_PATH_FAILED;
-        }
-        checkPath = checkPath.substr(0, pos);
-        if (!SandboxHelper::CheckValidPath(checkPath)) {
-            LOGE("invalid path.");
-            return E_GET_PHYSICAL_PATH_FAILED;
-        }
+    /* 安全红线：dirExistFlag 为 IPC 客户端可控 bool，不得作为跳过路径校验的依据。
+     * 存在的路径必须与 realpath 结果完全一致；不存在的路径按最深存在祖先锚定后再创建。 */
+    if (PathGuard::ResolveCanonical(physicalPath) != PathGuard::PathIssue::OK) {
+        LOGE("invalid path.");
+        return E_GET_PHYSICAL_PATH_FAILED;
     }
 
+    std::error_code errCode;
     Uri uri(dstUri);
     auto authority = uri.GetAuthority();
     info.authority = authority;
     if (authority != FILE_MANAGER_AUTHORITY && authority != MEDIA_AUTHORITY) {
         auto bundleName = SoftBusSessionListener::GetBundleName(dstUri);
+        if (PathGuard::CheckPathComponent(bundleName, PathGuard::POLICY_COMPONENT) != PathGuard::PathIssue::OK) {
+            LOGE("invalid bundleName.");
+            return E_GET_PHYSICAL_PATH_FAILED;
+        }
         physicalPath = "/data/service/el2/" + to_string(hapTokenInfo.userID) + "/hmdfs/account/data/" + bundleName +
                        "/" + info.copyPath;
-        if (!SandboxHelper::CheckValidPath(physicalPath)) {
+        if (PathGuard::CheckPathString(physicalPath, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK ||
+            PathGuard::ResolveCanonical(physicalPath) != PathGuard::PathIssue::OK) {
             LOGE("invalid path.");
             return E_GET_PHYSICAL_PATH_FAILED;
         }
     } else {
-        std::regex pathRegex("^[a-zA-Z0-9_\\-/\\\\\u4E00-\u9FA5]*$");
-        if (!std::filesystem::exists(physicalPath, errCode) && std::regex_match(physicalPath.c_str(), pathRegex)) {
+        /* 目录创建字符集白名单收编进 PathGuard（原散落正则去掉反斜杠） */
+        if (!std::filesystem::exists(physicalPath, errCode) &&
+            PathGuard::CheckCreateDirCharset(physicalPath) == PathGuard::PathIssue::OK) {
             std::filesystem::create_directory(physicalPath, errCode);
             if (errCode.value() != 0) {
                 LOGE("Create directory failed, errCode %{public}d", errCode.value());
@@ -908,7 +915,8 @@ int32_t Daemon::GetRemoteCopyInfo(const std::string &srcUri, bool &isSrcFile, bo
         HiAudit::GetInstance().WriteEnd("GetRemoteCopyInfo", E_SOFTBUS_SESSION_FAILED);
         return E_SOFTBUS_SESSION_FAILED;
     }
-    if (!FileSizeUtils::IsPathValid(physicalPath) || !SandboxHelper::CheckValidPath(physicalPath)) {
+    if (PathGuard::CheckPathString(physicalPath, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK ||
+        PathGuard::ResolveCanonical(physicalPath) != PathGuard::PathIssue::OK) {
         LOGE("Path is forbidden");
         return FileManagement::E_PERMISSION_DENIED;
     }
@@ -978,8 +986,11 @@ int32_t Daemon::Copy(const std::string &srcUri,
         HiAudit::GetInstance().WriteEnd("Copy", E_INVAL_ARG_NAPI);
         return E_INVAL_ARG_NAPI;
     }
-    if (!FileSizeUtils::IsPathValid(FileSizeUtils::GetRealUri(srcUri)) ||
-        !FileSizeUtils::IsPathValid(FileSizeUtils::GetRealUri(dstPath))) {
+    /* srcUri 严格校验（生产恒为框架 URI，空串 fail-early 返回 E_INVAL_ARG）；dstPath 的
+     * 空串为该 RPC 链路既有"未指定"哨兵值（非 media/docs authority 流程恒为空，由下游
+     * ExecuteRequestSendFile 对空参自行 fail-closed）——仅 dstPath 豁免空串 */
+    if (PathGuard::CheckPathString(srcUri, PathGuard::POLICY_URI) != PathGuard::PathIssue::OK ||
+        (!dstPath.empty() && PathGuard::CheckPathString(dstPath, PathGuard::POLICY_URI) != PathGuard::PathIssue::OK)) {
         RadarParaInfo info = {"Copy", ReportLevel::INNER, DfxBizStage::SOFTBUS_COPY,
             DEFAULT_PKGNAME, "", E_INVAL_ARG, "path is forbidden"};
         RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
@@ -1132,12 +1143,8 @@ int32_t Daemon::PreparePushAsset(const std::string &taskId, int32_t userId,
 {
     RadarParaInfo info = {"PushAsset", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,
         DEFAULT_PKGNAME, assetObj->dstNetworkId_, E_ILLEGAL_URI, "path is forbidden"};
-    if (taskId.empty()) {
-        LOGE("assetObj info is null.");
-        RadarReportAdapter::GetInstance().RptFileAccAdapter(info, ReportLevel::INTERFACE, E_NULLPTR, "TaskId Empt.");
-        RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
-        return E_NULLPTR;
-    }
+    /* taskId = srcBundleName_ + sessionId_，两者均经 CheckPushAssetParamValid 的组件
+     * 校验保证非空，taskId.empty() 分支不可达（原判空防御移除，如需恢复须先放开参数层空值） */
     AssetCallbackManager::GetInstance().AddSendCallback(taskId, sendCallback);
     auto pushData = std::make_shared<PushAssetData>(userId, assetObj);
     auto msgEvent = AppExecFwk::InnerEvent::Get(DEAMON_EXECUTE_PUSH_ASSET, pushData, 0);
@@ -1235,7 +1242,7 @@ int32_t Daemon::GetDfsUrisDirFromLocal(const std::vector<std::string> &uriList,
         return E_PERMISSION_DENIED;
     }
     for (const auto &uri : uriList) {
-        if (!FileSizeUtils::IsPathValid(uri)) {
+        if (PathGuard::CheckPathString(uri, PathGuard::POLICY_URI) != PathGuard::PathIssue::OK) {
             LOGE("path: %{public}s is forbidden", Utils::GetAnonyString(uri).c_str());
             info = {"GetDfsUrisDirFromLocal", ReportLevel::INTERFACE, DfxBizStage::GENERATE_DIS_URI,
                 DEFAULT_PKGNAME, "", E_ILLEGAL_URI, "path is forbidde"};
@@ -1290,8 +1297,10 @@ int32_t Daemon::UMountDisShareFile(const std::string &bundleName, const int32_t 
 
     std::string remoteShareDir = "/data/service/el2/" + std::to_string(userId) + "/hmdfs/account/data/" +
                                  bundleName + "/.remote_share/";
-    if (!FileSizeUtils::IsPathValid(remoteShareDir)) {
-        LOGE("path %{public}s verify failed", Utils::GetAnonyString(remoteShareDir).c_str());
+    /* bundleName 来自 IPC 且直接参与路径拼接，必须按单组件校验（堵 ../ 注入枚举/卸载沙箱外挂载点） */
+    if (PathGuard::CheckPathComponent(bundleName, PathGuard::POLICY_COMPONENT) != PathGuard::PathIssue::OK ||
+        PathGuard::CheckPathString(remoteShareDir, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK) {
+        LOGE("bundleName or remoteShareDir is invalid");
         return E_PERMISSION_DENIED;
     }
     std::vector<std::string> distributeDirs;
@@ -1300,9 +1309,20 @@ int32_t Daemon::UMountDisShareFile(const std::string &bundleName, const int32_t 
         LOGI("UMountDisShareFile remote share dir not exist");
         return E_OK;
     }
+    /* L3 锚定：已存在目录按 service-el2 账号 data 根做 realpath 锚定，阻断 bundleName 目录或
+     * .remote_share 被替换为软链后的逃逸（对齐 #4522 的包含校验思路）；锚定通过后使用回写的
+     * 解析路径，补回尾部分隔符供后续 networkId 拼接 */
+    std::string accountDataRoot = "/data/service/el2/" + std::to_string(userId) + "/hmdfs/account/data";
+    if (PathGuard::ResolveUnderRoot(remoteShareDir, accountDataRoot) != PathGuard::PathIssue::OK) {
+        LOGE("remoteShareDir is not anchored under account data root");
+        return E_PERMISSION_DENIED;
+    }
+    remoteShareDir += "/";
 
     for (const auto &entry : std::filesystem::directory_iterator(remoteShareDir, ec)) {
-        if (entry.is_directory(ec)) {
+        /* 不跟随软链：networkId 项若为软链（异常构造）则跳过，避免向 StorageManager
+         * 提交穿过软链解析到根外的卸载路径 */
+        if (std::filesystem::is_directory(entry.symlink_status(ec))) {
             std::string localNetworkId = entry.path().filename().string();
             std::string distributeDir = remoteShareDir + localNetworkId + "/data/storage/el2/base";
             distributeDirs.push_back(distributeDir);
@@ -1395,12 +1415,12 @@ int32_t Daemon::RegisterFileDfsListener(const std::string &instanceId, const spt
 {
     HiAudit::GetInstance().WriteStart("RegisterFileDfsListener");
     LOGI("RegisterFileDfsListener enter, instanceId: %{public}s", instanceId.c_str());
-    if (instanceId.empty() || instanceId.length() > MAX_INSTANCE_ID_LEN) {
+    if (instanceId.empty() || instanceId.length() > PathGuard::INSTANCE_ID_MAX_LEN) {
         LOGE("InstanceId length is invalid, len: %{public}zu", instanceId.length());
         HiAudit::GetInstance().WriteEnd("RegisterFileDfsListener", E_INVAL_ARG_NAPI);
         return E_INVAL_ARG_NAPI;
     }
-    if (!FileSizeUtils::IsPathValid(instanceId)) {
+    if (PathGuard::CheckPathComponent(instanceId, PathGuard::POLICY_INSTANCE_ID) != PathGuard::PathIssue::OK) {
         LOGE("InstanceId contains invalid characters.");
         HiAudit::GetInstance().WriteEnd("RegisterFileDfsListener", E_INVAL_ARG_NAPI);
         return E_INVAL_ARG_NAPI;
@@ -1664,6 +1684,22 @@ bool Daemon::CheckNetworkId(const std::string &srcUri, const std::string &networ
     return isSameAccount;
 }
 
+/* AssetObj IPC 直控组件（bundleName/sessionId）的统一校验与拒绝上报：
+ * 命中拒绝时按 PushAsset 口径打 ERROR 日志与 Radar，返回 false */
+static bool CheckAssetComponentValid(const std::string &value, const PathGuard::PathPolicy &policy,
+                                     const std::string &fieldTag, const std::string &radarReason)
+{
+    if (PathGuard::CheckPathComponent(value, policy) != PathGuard::PathIssue::OK) {
+        LOGE("%{public}s verify failed", fieldTag.c_str());
+        RadarParaInfo info = {"PushAsset", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,
+            DEFAULT_PKGNAME, "", E_INVAL_PARAM, radarReason};
+        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
+        RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
+        return false;
+    }
+    return true;
+}
+
 bool Daemon::CheckPushAssetParamValid(const sptr<AssetObj> &assetObj, const sptr<IAssetSendCallback> &sendCallback)
 {
     RadarParaInfo info = {"PushAsset", ReportLevel::DEFAULT, DfxBizStage::PUSH_ASSERT,
@@ -1678,7 +1714,7 @@ bool Daemon::CheckPushAssetParamValid(const sptr<AssetObj> &assetObj, const sptr
         return false;
     }
     for (const auto &uri : assetObj->uris_) {
-        if (!FileSizeUtils::IsPathValid(uri)) {
+        if (PathGuard::CheckPathString(uri, PathGuard::POLICY_URI) != PathGuard::PathIssue::OK) {
             LOGE("path %{public}s verify failed", Utils::GetAnonyString(uri).c_str());
             info = {"PushAsset", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,
                 DEFAULT_PKGNAME, assetObj->dstNetworkId_, E_ILLEGAL_URI, "path is forbidden"};
@@ -1688,17 +1724,25 @@ bool Daemon::CheckPushAssetParamValid(const sptr<AssetObj> &assetObj, const sptr
             return false;
         }
     }
-    if (!FileSizeUtils::IsPathValid(assetObj->srcBundleName_)) {
-        LOGE("srcBundleName_ %{public}s verify failed", assetObj->srcBundleName_.c_str());
-        info = {"PushAsset", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,
-            DEFAULT_PKGNAME, assetObj->srcBundleName_, E_INVAL_PARAM, "bundleName is forbidden"};
-        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
-        RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
+    /* bundleName/sessionId 均为 IPC Parcel 直控字段（AssetObj 反序列化无校验）：
+     * bundleName 参与对端目标名构造（GetDstFile），白名单校验；sessionId 参与
+     * taskId 拼接与对端 dstFile 构造，按通用组件策略校验（接收侧对空 sessionId
+     * 本就报"Generate sessionId fail"，空值在既有链路不可达） */
+    if (!CheckAssetComponentValid(assetObj->srcBundleName_, PathGuard::POLICY_COMPONENT,
+        "srcBundleName_", "bundleName is forbidden")) {
+        return false;
+    }
+    if (!CheckAssetComponentValid(assetObj->dstBundleName_, PathGuard::POLICY_COMPONENT,
+        "dstBundleName_", "bundleName is forbidden")) {
+        return false;
+    }
+    if (!CheckAssetComponentValid(assetObj->sessionId_, PathGuard::POLICY_COMPONENT,
+        "sessionId_", "sessionId is forbidden")) {
         return false;
     }
     return true;
 }
- 
+
 bool Daemon::CheckPathPermission(const std::string& path)
 {
 #ifdef DFS_SANDBOX_MANAGER

@@ -23,13 +23,13 @@
 #include "all_connect/all_connect_manager.h"
 #include "asset_callback_manager.h"
 #include "device/device_manager_agent.h"
-#include "copy/file_size_utils.h"
 #include "dfs_error.h"
 #include "dfs_radar.h"
 #include "radar_report.h"
 #include "ipc_skeleton.h"
 #include "network/softbus/softbus_handler_asset.h"
 #include "os_account_manager.h"
+#include "path_guard.h"
 #include "refbase.h"
 #include "sandbox_helper.h"
 #include "utils_log.h"
@@ -177,8 +177,10 @@ void SoftbusAssetRecvListener::OnRecvAssetFinished(int32_t socketId, const char 
     }
     for (int32_t i = 0; i < fileCnt; i++) {
         std::string filePath(path_ + fileList[i]);
-        if (!FileSizeUtils::IsPathValid(FileSizeUtils::GetRealUri(filePath)) ||
-            !AppFileService::SandboxHelper::CheckValidPath(filePath)) {
+        /* 收包文件路径由对端完全控制：字符串级校验 + realpath 锚定
+         * （已存在文件必须与 realpath 结果一致，杜绝软链中段；不存在时按最深存在祖先锚定） */
+        if (PathGuard::CheckPathString(filePath, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK ||
+            PathGuard::ResolveCanonical(filePath) != PathGuard::PathIssue::OK) {
             LOGE("path is forbidden");
             AssetCallbackManager::GetInstance().NotifyAssetRecvFinished(srcNetworkId, assetObj, ERR_BAD_VALUE);
             SoftBusHandlerAsset::GetInstance().RemoveClientInfo(socketId);

@@ -44,7 +44,6 @@ shared_ptr<CloudDiskRdbStore> DatabaseManager::GetRdbStore(const string &bundleN
     if (rdbMap_.find(key) == rdbMap_.end()) {
         rdbMap_[key] = make_shared<CloudDiskRdbStore>(bundleName, userId);
     }
-    wLock.unlock();
 
     return rdbMap_[key];
 }
