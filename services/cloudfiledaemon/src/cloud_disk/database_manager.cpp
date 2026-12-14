@@ -34,9 +34,7 @@ shared_ptr<CloudDiskRdbStore> DatabaseManager::GetRdbStore(const string &bundleN
         std::unique_lock<std::shared_mutex> wLock(nonCloudLock_);
         nonCloudBundles_.erase(key);
     }
-    std::unique_lock<std::shared_mutex> wLock(mapLock_, std::defer_lock);
-
-    wLock.lock();
+    std::unique_lock<std::shared_mutex> wLock(mapLock_);
     auto it = rdbMap_.find(key);
     if (it != rdbMap_.end() && (it->second == nullptr || !it->second->IsRdbFileValid())) {
         rdbMap_.erase(it);
