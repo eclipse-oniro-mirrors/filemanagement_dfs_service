@@ -56,6 +56,13 @@ bool CloudFileUtils::IsDotDotdot(const std::string &name)
     return name == "." || name == "..";
 }
 
+bool CloudFileUtils::IsValidCloudId(const std::string &cloudId)
+{
+    return !cloudId.empty() && cloudId.length() <= CLOUD_FILE_UUID_MAX_LEN &&
+        cloudId.find('/') == std::string::npos && cloudId.find('\\') == std::string::npos &&
+        cloudId.front() != '.';
+}
+
 void CloudFileUtils::Str2HashBuf(const char *msg, size_t len, uint32_t *buf, int num, bool caseSense)
 {
     const int32_t shift8 = 8;
@@ -183,6 +190,10 @@ string CloudFileUtils::GetLocalDKCachePath(string cloudId, string bundleName, in
 
 string CloudFileUtils::GetLocalFilePath(string cloudId, string bundleName, int32_t userId)
 {
+    if (!IsValidCloudId(cloudId)) {
+        LOGE("invalid cloudId, reject building local file path");
+        return "";
+    }
     return GetLocalBucketPath(cloudId, bundleName, userId) + "/" + cloudId;
 }
 
@@ -216,7 +227,13 @@ string CloudFileUtils::GetCloudId(const string &path)
     if (idSize <= 0) {
         return "";
     }
-    return string(cloudId);
+    cloudId[idSize] = '\0';
+    string cloudIdStr(cloudId);
+    if (!IsValidCloudId(cloudIdStr)) {
+        LOGE("invalid cloudId in xattr, rejected");
+        return "";
+    }
+    return cloudIdStr;
 }
 
 bool CloudFileUtils::CheckIsCloud(const string &key)
