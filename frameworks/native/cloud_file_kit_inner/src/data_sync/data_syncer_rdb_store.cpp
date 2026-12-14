@@ -108,18 +108,19 @@ int32_t DataSyncerRdbStore::RdbInit()
 
 int32_t DataSyncerRdbStore::Insert(int32_t userId, const std::string &bundleName)
 {
-    LOGI("datasyncer insert userId %d, bundleName %s", userId, bundleName.c_str());
     string uniqueId = to_string(userId) + bundleName;
     NativeRdb::AbsRdbPredicates predicates = NativeRdb::AbsRdbPredicates(DATA_SYNCER_TABLE);
     predicates.EqualTo(DATA_SYNCER_UNIQUE_ID, uniqueId);
     std::shared_ptr<NativeRdb::ResultSet> resultSet = nullptr;
     auto queryRet = Query(predicates, resultSet);
     if (queryRet != E_OK) {
+        LOGE("query failed, userId %{public}d, bundleName %{public}s", userId, bundleName.c_str());
         return queryRet;
     }
     if (resultSet->GoToNextRow() == E_OK) {
         return E_OK;
     }
+    LOGI("userId %{public}d, bundleName %{public}s", userId, bundleName.c_str());
     NativeRdb::ValuesBucket values;
     values.PutInt(USER_ID, userId);
     values.PutString(BUNDLE_NAME, bundleName);

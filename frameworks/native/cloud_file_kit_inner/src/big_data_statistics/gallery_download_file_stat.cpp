@@ -53,7 +53,7 @@ static int32_t CreateDataStatisticFolder()
 {
     std::string path = DOWNLOAD_FILE_STAT_LOCAL_PATH;
     if (access(path.c_str(), F_OK) == 0) {
-        LOGI("cloud data statistic folder already exists");
+        LOGD("cloud data statistic folder already exists");
         return E_OK;
     }
     int32_t ret = mkdir(path.c_str(), DIR_MODE);
@@ -68,7 +68,7 @@ static int32_t CreateDownloadFileStatData()
 {
     const std::string path = DOWNLOAD_FILE_STAT_LOCAL_PATH + DOWNLOAD_FILE_STAT_NAME;
     if (access(path.c_str(), F_OK) == 0) {
-        LOGI("download file statistics data file already exists");
+        LOGD("download file statistics data file already exists");
         return E_OK;
     }
     int fd = creat(path.c_str(), FILE_MODE);

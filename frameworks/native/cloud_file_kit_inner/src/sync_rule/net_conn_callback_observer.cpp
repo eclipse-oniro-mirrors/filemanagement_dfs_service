@@ -30,7 +30,7 @@ NetConnCallbackObserver::NetConnCallbackObserver(std::shared_ptr<CloudFile::Data
 
 int32_t NetConnCallbackObserver::NetAvailable(sptr<NetHandle> &netHandle)
 {
-    LOGI("network is available");
+    LOGD("network is available");
     return E_OK;
 }
 
