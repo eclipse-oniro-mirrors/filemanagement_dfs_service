@@ -53,6 +53,7 @@ public:
     virtual int32_t StopUploadTask(const std::string &bundleName, const int32_t userId);
     virtual void StopDownloadAndUploadTask();
     virtual int32_t ResetCursor(const std::string &bundleName, const int32_t &userId, bool flag = false);
+    virtual int32_t SetNeedCheckSync(const std::string &bundleName, const int32_t &userId);
     virtual void RegisterCloudSyncCallback(const std::string &bundleName,
                                            const BundleNameUserInfo &bundleNameUserInfo,
                                            const std::string &callbackId,
