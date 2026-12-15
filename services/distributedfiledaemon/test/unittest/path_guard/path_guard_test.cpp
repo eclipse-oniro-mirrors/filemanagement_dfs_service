@@ -493,6 +493,15 @@ HWTEST_F(PathGuardTest, PathGuardTest_ResolveUnderRoot_0400, TestSize.Level1)
     EXPECT_EQ(ResolveCanonical(trailing), PathIssue::OK);
     EXPECT_EQ(trailing, FIXTURE_SUB);
 
+    /* 中间连续分隔符属良性非规范（POSIX 语义等价）：归一化后与 realpath 一致 */
+    std::string doubleSlash = FIXTURE_ROOT + "//sub/f.txt";
+    EXPECT_EQ(ResolveCanonical(doubleSlash), PathIssue::OK);
+    EXPECT_EQ(doubleSlash, FIXTURE_FILE);
+
+    /* 多重连续分隔符 */
+    std::string multiSlash = FIXTURE_ROOT + "///sub///f.txt";
+    EXPECT_EQ(ResolveCanonical(multiSlash), PathIssue::OK);
+
     /* 严格 UTF-8：四字节序列第三字节非续字节形态（IsContByte 拒绝） */
     EXPECT_EQ(CheckPathString("%f0%90ga", POLICY_URI), PathIssue::INVALID_UTF8);
 

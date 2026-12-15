@@ -371,6 +371,11 @@ PathIssue ResolveUnderRoot(std::string &inOutPath, const std::string &root)
     while (normRoot.size() > 1 && normRoot.back() == PATH_SEPARATOR) {
         normRoot.pop_back();
     }
+    /* root 中间连续分隔符归一化（与 inOutPath 的处理一致） */
+    size_t rootSlash;
+    while ((rootSlash = normRoot.find("//")) != std::string::npos) {
+        normRoot.erase(rootSlash, 1);
+    }
     /* root 为软链或含非规范段时先 canonicalize（root 存在的场合），避免锚定产物的
      * 前缀比对与字面 root 不匹配造成误拒；root 不存在则保持字面值（包含判定
      * 自然 fail-closed，不可能有路径位于不存在的根之下） */
@@ -419,6 +424,12 @@ PathIssue ResolveCanonical(std::string &inOutPath)
      * 避免带尾 '/' 的目录路径（GetPhysicalPath 保留 URI 尾 '/'，如复制到目录场景）被误拒 */
     while (inOutPath.size() > 1 && inOutPath.back() == PATH_SEPARATOR) {
         inOutPath.pop_back();
+    }
+    /* 中间连续分隔符属良性非规范（POSIX 语义等价，realpath 会将其归一为单 '/'）：
+     * 预归一化后再比对，确保与 realpath 的处理结果一致，不做过渡拦截 */
+    size_t slashPos;
+    while ((slashPos = inOutPath.find("//")) != std::string::npos) {
+        inOutPath.erase(slashPos, 1);
     }
     PathIssue issue = CheckPathString(inOutPath, POLICY_PHYSICAL);
     if (issue != PathIssue::OK) {

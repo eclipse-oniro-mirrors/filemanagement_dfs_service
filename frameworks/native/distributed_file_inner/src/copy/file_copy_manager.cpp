@@ -51,6 +51,7 @@
 #include "ipc_skeleton.h"
 #include "iservice_registry.h"
 #include "iremote_stub.h"
+#include "path_guard.h"
 #include "sandbox_helper.h"
 #include "system_ability_definition.h"
 #include "utils_log.h"
@@ -68,6 +69,54 @@ namespace DistributedFile {
 using namespace AppFileService;
 using namespace FileManagement;
 using namespace std;
+
+namespace {
+/* TOCTOU 安全打开：PathGuard 锚定后，从根逐级 openat(O_NOFOLLOW) 走链，
+ * 消除校验与 open 之间路径分量被动态替换为软链的竞态窗口。
+ * 返回 fd（成功）或 -1（失败，errno 已设置）。 */
+int SafeOpenForCopy(const std::string &path, int flags, mode_t mode)
+{
+    if (path.empty()) {
+        errno = ENOENT;
+        return -1;
+    }
+    std::string anchoredPath = path;
+    if (PathGuard::CheckPathString(anchoredPath, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK ||
+        PathGuard::ResolveCanonical(anchoredPath) != PathGuard::PathIssue::OK) {
+        LOGE("SafeOpenForCopy: path rejected by PathGuard");
+        errno = EPERM;
+        return -1;
+    }
+    /* O_PATH 打开根目录（跳过权限检查，沙箱进程不会 EACCES），
+     * 从根逐级 openat(O_NOFOLLOW) 走链——每个分量原子校验，
+     * 中间或最终分量被动态替换为软链时该级原子失败，消除 TOCTOU 竞态窗口 */
+    int fd = open("/", O_PATH | O_DIRECTORY);
+    if (fd < 0) {
+        LOGE("SafeOpenForCopy: open root failed, errno=%{public}d", errno);
+        return -1;
+    }
+    size_t start = 1;
+    while (start < anchoredPath.size()) {
+        size_t end = anchoredPath.find('/', start);
+        if (end == std::string::npos) {
+            int result = openat(fd, anchoredPath.substr(start).c_str(), flags | O_NOFOLLOW, mode);
+            close(fd);
+            return result;
+        }
+        int nextFd = openat(fd, anchoredPath.substr(start, end - start).c_str(),
+                            O_PATH | O_DIRECTORY | O_NOFOLLOW);
+        close(fd);
+        if (nextFd < 0) {
+            LOGE("SafeOpenForCopy: openat failed, errno=%{public}d", errno);
+            return -1;
+        }
+        fd = nextFd;
+        start = end + 1;
+    }
+    close(fd);
+    return -1;
+}
+} // namespace
 static const std::string FILE_PREFIX_NAME = "file://";
 static const std::string NETWORK_PARA = "?networkid=";
 static const std::string MEDIALIBRARY_DATA_URI = "datashare:///media";
@@ -505,9 +554,9 @@ int32_t FileCopyManager::CopyFile(const std::string &src, const std::string &des
 
     int32_t destFd = -1;
     if (g_apiCompatibleVersion >= OPEN_TRUC_VERSION) {
-        destFd = open(dest.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_UNCACHE, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
+        destFd = SafeOpenForCopy(dest, O_RDWR | O_CREAT | O_TRUNC | O_UNCACHE, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
     } else {
-        destFd = open(dest.c_str(), O_RDWR | O_CREAT | O_UNCACHE, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
+        destFd = SafeOpenForCopy(dest, O_RDWR | O_CREAT | O_UNCACHE, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
     }
     if (destFd < 0) {
         LOGE("Error opening dest file descriptor. errno = %{public}d", errno);
@@ -616,6 +665,12 @@ int32_t FileCopyManager::CopyDirFunc(const std::string &src, const std::string &
 int32_t FileCopyManager::CopySubDir(const std::string &srcPath, const std::string &destPath,
     std::shared_ptr<FileInfos> infos, std::unordered_set<ino_t> &visitedInodes, int32_t depth)
 {
+    std::string anchoredDest = destPath;
+    if (PathGuard::CheckPathString(anchoredDest, PathGuard::POLICY_PHYSICAL) != PathGuard::PathIssue::OK ||
+        PathGuard::ResolveCanonical(anchoredDest) != PathGuard::PathIssue::OK) {
+        LOGE("CopySubDir: destPath rejected by PathGuard");
+        return EINVAL;
+    }
     std::error_code errCode;
     if (!std::filesystem::exists(destPath, errCode) && errCode.value() == E_OK) {
         int res = MakeDir(destPath);
@@ -774,7 +829,7 @@ int32_t FileCopyManager::OpenSrcFile(const std::string &srcPth, std::shared_ptr<
             return EPERM;
         }
     } else {
-        srcFd = open(srcPth.c_str(), O_RDONLY | O_NOFOLLOW | O_UNCACHE);
+        srcFd = SafeOpenForCopy(srcPth, O_RDONLY | O_UNCACHE, 0);
         if (srcFd < 0) {
             LOGE("Error opening src file descriptor. errno = %{public}d", errno);
             RadarParaInfo info = {"OpenSrcFile", ReportLevel::INNER, DfxBizStage::HMDFS_COPY,
@@ -822,15 +877,16 @@ int32_t FileCopyManager::CheckOrCreatePath(const std::string &destPath)
     if (!std::filesystem::exists(destPath, errCode) && errCode.value() == E_OK) {
         LOGI("destPath not exist");
         uint64_t new_tag = static_cast<uint64_t>(LOG_DOMAIN) << 32 | FDSAN_TAG;
-        auto file = open(destPath.c_str(), O_RDWR | O_CREAT | O_UNCACHE, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
+        auto file = SafeOpenForCopy(destPath, O_RDWR | O_CREAT | O_UNCACHE, S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP);
         if (file < 0) {
-            LOGE("Error opening file descriptor. errno = %{public}d", errno);
+            int savedErrno = errno;
+            LOGE("Error opening file descriptor. errno = %{public}d", savedErrno);
 #ifdef DFS_ENABLE_RADAR
             RadarParaInfo info = {"CheckOrCreatePath", ReportLevel::INNER, DfxBizStage::HMDFS_COPY,
-                "libc++", "", file, "Error opening file descriptor. errno=" + to_string(errno)};
+                "libc++", "", file, "Error opening file descriptor. errno=" + to_string(savedErrno)};
             RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
 #endif
-            return errno;
+            return savedErrno;
         }
         fdsan_exchange_owner_tag(file, 0, new_tag);
         fdsan_close_with_tag(file, new_tag);
