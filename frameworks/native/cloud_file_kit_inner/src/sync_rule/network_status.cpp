@@ -112,20 +112,20 @@ bool NetworkStatus::IsWeakNetworkSyncEnabled()
 
 bool NetworkStatus::IsAllowSync(SyncTriggerType triggerType)
 {
-    LOGI("IsAllowSync");
+    LOGD("IsAllowSync");
     NetworkStatus::NetConnStatus netStatus = NetworkStatus::GetNetConnStatus();
     if (!weakNetworkSyncEnable_.load()) {
-        LOGI("weak network sync disable, no need to verify network signal status!");
+        LOGD("weak network sync disable, no need to verify network signal status!");
         return true;
     }
  
     if (BatteryStatus::IsCharging()) {
-        LOGI("is charging, no need to verify network signal status!");
+        LOGD("is charging, no need to verify network signal status!");
         return true;
     }
  
     if (triggerType == SyncTriggerType::APP_TRIGGER) {
-        LOGI("not auto trigger, no need to verify network signal status!");
+        LOGD("not auto trigger, no need to verify network signal status!");
         return true;
     }
     
@@ -136,10 +136,8 @@ bool NetworkStatus::IsAllowSync(SyncTriggerType triggerType)
         } else if (cellularSignalStrength_.load() >= cellularStartSyncSignal_.load()) {
             cellularAllowSync_.store(true);
         }
-        LOGI("IsAllowSync = %{public}d, cellularSignalStrength_ = %{public}d", cellularAllowSync_.load(),
-            cellularSignalStrength_.load());
-        LOGI("cellularStartSyncSignal_ = %{public}d, cellularStopSyncSignal_ = %{public}d",
-            cellularStartSyncSignal_.load(), cellularStopSyncSignal_.load());
+        LOGI("%{public}d, %{public}d, %{public}d, %{public}d", cellularAllowSync_.load(),
+            cellularSignalStrength_.load(), cellularStartSyncSignal_.load(), cellularStopSyncSignal_.load());
         return cellularAllowSync_.load();
     }
  
@@ -150,10 +148,8 @@ bool NetworkStatus::IsAllowSync(SyncTriggerType triggerType)
         } else if (wifiSignalStrength_.load() >= wifiStartSyncSignal_.load()) {
             wifiAllowSync_.store(true);
         }
-        LOGI("IsAllowSync = %{public}d, wifiSignalStrength_ = %{public}d", wifiAllowSync_.load(),
-            wifiSignalStrength_.load());
-        LOGI("wifiStartSyncSignal_ = %{public}d, wifiStopSyncSignal_ = %{public}d",
-            wifiStartSyncSignal_.load(), wifiStopSyncSignal_.load());
+        LOGI("%{public}d, %{public}d, %{public}d, %{public}d", wifiAllowSync_.load(),
+            wifiSignalStrength_.load(), wifiStartSyncSignal_.load(), wifiStopSyncSignal_.load());
         return wifiAllowSync_.load();
     }
 
@@ -411,12 +407,12 @@ bool NetworkStatus::CheckMobileNetwork(const std::string &bundleName, const int3
 {
     if (bundleName == GALLERY_BUNDLE_NAME) {
         if (NetworkSetManager::IsAllowCellularConnect(bundleName, userId)) {
-            LOGI("datashare status open, CheckMobileNetwork success");
+            LOGD("datashare status open, CheckMobileNetwork success");
             return true;
         }
     } else if (bundleName == HDC_BUNDLE_NAME) {
         if (SettingsDataManager::GetMobileDataStatus()) {
-            LOGI("ailife is setting mobie data sync");
+            LOGD("ailife is setting mobie data sync");
             return true;
         }
     } else {
@@ -429,7 +425,7 @@ bool NetworkStatus::CheckNetwork(const std::string &bundleName, const int32_t us
 {
     if (bundleName == GALLERY_BUNDLE_NAME || bundleName == HDC_BUNDLE_NAME) {
         if (SettingsDataManager::GetNetworkConnectionStatus()) {
-            LOGI("settingData is set network connection");
+            LOGD("settingData is set network connection");
             return true;
         }
     } else {
@@ -443,11 +439,11 @@ bool NetworkStatus::CheckWifiOrEthernet()
 {
     NetConnStatus status = GetNetConnStatus();
     if (status == WIFI_CONNECT) {
-        LOGI("datashare status close, network_status:wifi");
+        LOGD("datashare status close, network_status:wifi");
         return true;
     }
     if (status == ETHERNET_CONNECT) {
-        LOGI("datashare status close, network_status:ethernet");
+        LOGD("datashare status close, network_status:ethernet");
         return true;
     }
     LOGI("CheckWifiOrEthernet off");

@@ -42,7 +42,7 @@ DataShare::CreateOptions commonOptions;
 
 int32_t NetworkSetManager::QueryCellularConnect(int32_t userId, const std::string &bundleName)
 {
-    LOGI("QueryCellularConnect bundleName: %{public}s", bundleName.c_str());
+    LOGD("QueryCellularConnect bundleName: %{public}s", bundleName.c_str());
     DataShare::DataSharePredicates predicates;
     predicates.EqualTo(BUNDLE_NAME_KEY, SWITCH_STATUS_KEY);
     std::shared_ptr<DataShare::DataShareResultSet> resultSet;
@@ -60,20 +60,24 @@ int32_t NetworkSetManager::QueryCellularConnect(int32_t userId, const std::strin
     resultSet = dataShareHelper->Query(uri, predicates, columns);
     ReleaseDataShareHelper(dataShareHelper);
     if (resultSet == nullptr) {
+        LOGE("resultSet == nullptr");
         return E_RDB;
     }
     if (resultSet->GoToFirstRow() != E_OK) {
         resultSet->Close();
+        LOGE("GoToFirstRow failed");
         return E_RDB;
     }
     int32_t columnIndex = 0;
     if (resultSet->GetColumnIndex(BUNDLE_NAME_VALUE, columnIndex) != E_OK) {
         resultSet->Close();
+        LOGE("GetColumnIndex failed");
         return E_RDB;
     }
     int64_t status = -1;
     if (resultSet->GetLong(columnIndex, status) != E_OK) {
         resultSet->Close();
+        LOGE("GetLong failed");
         return E_RDB;
     }
     resultSet->Close();
@@ -139,7 +143,7 @@ bool NetworkSetManager::GetConfigParams(const std::string &bundleName, int32_t u
 
 void NetworkSetManager::UnregisterObserver(const std::string &bundleName, const int32_t userId, const int32_t type)
 {
-    LOGI("UnregisterObserver start");
+    LOGD("UnregisterObserver start");
     commonOptions.enabled_ = true;
     auto dataShareHelper = DataShare::DataShareHelper::Creator(commonQueryUri, commonOptions);
     if (dataShareHelper == nullptr) {
@@ -154,9 +158,10 @@ void NetworkSetManager::UnregisterObserver(const std::string &bundleName, const 
     if (type == CELLULARCONNECT) {
         Uri observerUri(commonQueryUri);
         dataShareHelper->UnregisterObserver(observerUri, dataObserver);
+        LOGD("bundleName: %{public}s, userId: %{public}d", bundleName.c_str(), userId);
     }
     ReleaseDataShareHelper(dataShareHelper);
-    LOGI("UnregisterObserver type:%{public}d, finish", type);
+    LOGD("UnregisterObserver type:%{public}d, finish", type);
 }
 
 void NetworkSetManager::RegisterObserver(const std::string &bundleName, const int32_t userId, const int32_t type)
@@ -176,9 +181,10 @@ void NetworkSetManager::RegisterObserver(const std::string &bundleName, const in
     if (type == CELLULARCONNECT) {
         Uri observerUri(commonQueryUri);
         ret = dataShareHelper->RegisterObserver(observerUri, dataObserver);
+        LOGD("bundleName: %{public}s, userId: %{public}d", bundleName.c_str(), userId);
     }
     ReleaseDataShareHelper(dataShareHelper);
-    LOGI("RegisterObserver type: %{public}d finish, ret: %{public}d", type, ret);
+    LOGD("RegisterObserver type: %{public}d finish, ret: %{public}d", type, ret);
 }
 
 void NetworkSetManager::ReleaseDataShareHelper(std::shared_ptr<DataShare::DataShareHelper> &helper)
@@ -188,10 +194,10 @@ void NetworkSetManager::ReleaseDataShareHelper(std::shared_ptr<DataShare::DataSh
         return;
     }
     if (!helper->Release()) {
-        LOGI("Release data share helper failed");
+        LOGE("Release data share helper failed");
         return;
     }
-    LOGI("Release data share helper finish");
+    LOGD("Release data share helper finish");
 }
 
 void MobileNetworkObserver::OnChange()
@@ -207,7 +213,7 @@ void MobileNetworkObserver::OnChange()
 
 bool NetworkSetManager::IsAllowCellularConnect(const std::string &bundleName, const int32_t userId)
 {
-    LOGI("IsAllowCellularConnect bundleName: %{public}s", bundleName.c_str());
+    LOGD("IsAllowCellularConnect bundleName: %{public}s", bundleName.c_str());
     bool checkSwitch = false;
     bool getCellularConnect = cellularNetMap_.Find(std::to_string(userId) + "/" + bundleName, checkSwitch);
     if (getCellularConnect == false) {
@@ -219,7 +225,7 @@ bool NetworkSetManager::IsAllowCellularConnect(const std::string &bundleName, co
 
 void NetworkSetManager::InitNetworkSetManager(const std::string &bundleName, const int32_t userId)
 {
-    LOGI("InitNetworkSetManager bundleName: %{public}s", bundleName.c_str());
+    LOGI("bundleName: %{public}s", bundleName.c_str());
     if (bundleName == GALLERY_BUNDLE_NAME) {
         RegisterObserver(bundleName, userId, CELLULARCONNECT);
         GetCellularConnect(bundleName, userId);
@@ -227,7 +233,7 @@ void NetworkSetManager::InitNetworkSetManager(const std::string &bundleName, con
         SettingsDataManager::GetNetworkConnectionStatus();
         SettingsDataManager::GetMobileDataStatus();
     } else {
-        LOGE("InitNetworkSetManager bundleName is illegals");
+        LOGE("bundleName is illegals");
     }
 }
 
@@ -249,7 +255,7 @@ void NetworkSetManager::NetWorkChangeStopUploadTask()
         if (key.empty()) {
             continue;
         }
-        LOGI("bundleName: %{public}s", key.c_str());
+        LOGD("bundleName: %{public}s", key.c_str());
         size_t pos = key.find(PHOTOS_BUNDLE_NAME);
         if (pos == std::string::npos) {
             continue;

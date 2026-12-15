@@ -268,7 +268,7 @@ SwitchStatus SettingsDataManager::GetSwitchStatus()
 
 SwitchStatus SettingsDataManager::GetShareAlbumSwitchStatus(int32_t userId)
 {
-    LOGI("GetShareAlbumSwitchStatus userId: %{public}d", userId);
+    LOGD("userId: %{public}d", userId);
     DataShare::DataSharePredicates predicates;
     predicates.EqualTo("bundleName", SHARE_ALBUM_BUNDLE_NAME);
     std::vector<std::string> columns = {"isSwitchOn"};
@@ -307,7 +307,7 @@ SwitchStatus SettingsDataManager::GetShareAlbumSwitchStatus(int32_t userId)
         return SwitchStatus::NONE;
     }
     resultSet->Close();
-    LOGI("GetShareAlbumSwitchStatus result: %{public}d", static_cast<int32_t>(isSwitchOn));
+    LOGI("result: %{public}d", static_cast<int32_t>(isSwitchOn));
     return isSwitchOn == 1 ? SwitchStatus::SHARE_ALBUM : SwitchStatus::NONE;
 }
 
@@ -424,7 +424,7 @@ int32_t SettingsDataManager::InitUserSettings()
     DataShare::DataShareValueObject valueObject(1);
     valuesBucket.Put("init", valueObject);
     std::string initUri = GetSettingsDataInitUri() + "?init";
-    LOGI("initUri: %{public}s", initUri.c_str());
+    LOGD("initUri: %{public}s", initUri.c_str());
     Uri uri(initUri);
     auto ret = dataShareHelper->UpdateEx(uri, predicates, valuesBucket);
     dataShareHelper->Release();
@@ -460,7 +460,7 @@ int32_t SettingsDataManager::InitAndQuerySettingsData(const std::string &key, st
 int32_t SettingsDataManager::QueryParamInUserSettingsData(const std::string &key, std::string &value)
 {
     std::string userKey = key + USER_SUFFIX;
-    LOGI("Query userKey: %{public}s, currentUserId: %{public}d", userKey.c_str(), currentUserId_);
+    LOGD("Query userKey: %{public}s, currentUserId: %{public}d", userKey.c_str(), currentUserId_);
     DataShare::DataSharePredicates predicates;
     predicates.EqualTo("KEYWORD", userKey);
     std::vector<std::string> columns = {"value"};
@@ -503,7 +503,7 @@ int32_t SettingsDataManager::QueryParamInSettingsData(const std::string &key, st
     PreInit();
 
     std::string queryKey = GetQueryKey(key);
-    LOGI("Query key: %{public}s, currentUserId: %{public}d, supportUserSettingsData_: %{public}d",
+    LOGD("Query key: %{public}s, currentUserId: %{public}d, supportUserSettingsData_: %{public}d",
         queryKey.c_str(), currentUserId_, supportUserSettingsData_);
     DataShare::DataSharePredicates predicates;
     predicates.EqualTo("KEYWORD", queryKey);
@@ -567,7 +567,7 @@ void SettingsDataManager::RegisterObserver(const std::string &key)
     if (ret == E_OK) {
         observerMap_.EnsureInsert(key, dataObserver);
     }
-    LOGI("Register SettingsDataObserver uri: %{public}s ret: %{public}d", uri.c_str(), ret);
+    LOGD("Register SettingsDataObserver uri: %{public}s ret: %{public}d", uri.c_str(), ret);
 }
 
 void SettingsDataManager::RegisterObserver(const std::string &key, sptr<AAFwk::DataAbilityObserverStub> dataObserver)
@@ -590,7 +590,7 @@ void SettingsDataManager::RegisterObserver(const std::string &key, sptr<AAFwk::D
     Uri observerUri(uri);
     int32_t ret = dataShareHelper->RegisterObserver(observerUri, dataObserver);
     dataShareHelper->Release();
-    LOGI("demon Register SettingsDataObserver uri: %{public}s ret: %{public}d", uri.c_str(), ret);
+    LOGD("demon Register SettingsDataObserver uri: %{public}s ret: %{public}d", uri.c_str(), ret);
 }
 
 void SettingsDataManager::UnregisterDemonObserver(const std::string &key,
@@ -638,7 +638,7 @@ void SettingsDataManager::UnregisterObserver(const std::string &key)
     dataShareHelper->Release();
 
     observerMap_.Erase(key);
-    LOGI("Unregister SettingsDataObserver uri: %{public}s finish", uri.c_str());
+    LOGD("Unregister SettingsDataObserver uri: %{public}s finish", uri.c_str());
 }
 
 void SettingsDataObserver::OnChange()

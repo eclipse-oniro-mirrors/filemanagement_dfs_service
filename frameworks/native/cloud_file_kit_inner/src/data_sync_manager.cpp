@@ -358,13 +358,13 @@ int32_t DataSyncManager::GetDefaultWeakNetConfig()
 
 void DataSyncManager::PeriodicCleanLock()
 {
-    LOGI("PeriodicClean lock");
+    LOGD("PeriodicClean lock");
     periodicCleanMutex_.lock();
 }
 
 void DataSyncManager::PeriodicCleanUnlock()
 {
-    LOGI("PeriodicClean unlock");
+    LOGD("PeriodicClean unlock");
     periodicCleanMutex_.unlock();
 }
 
