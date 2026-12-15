@@ -93,6 +93,7 @@ bool CloudSyncService::PublishSA()
 
 void CloudSyncService::PreInit()
 {
+    isStopping_ = false;
     /* load cloud file ext plugin */
     CloudFile::PluginLoader::GetInstance().LoadCloudKitPlugin(true);
     auto instance = CloudFile::CloudFileKit::GetInstance();
@@ -280,18 +281,16 @@ void CloudSyncService::OnActive(const SystemAbilityOnDemandReason& startReason)
 
 void CloudSyncService::OnStop()
 {
+    isStopping_ = true;
     Memory::MemMgrClient::GetInstance().NotifyProcessStatus(getpid(), 1, 0, FILEMANAGEMENT_CLOUD_SYNC_SERVICE_SA_ID);
     if (batteryStatusListener_ != nullptr) {
         batteryStatusListener_->Stop();
-        batteryStatusListener_ = nullptr;
     }
     if (screenStatusListener_ != nullptr) {
         screenStatusListener_->Stop();
-        screenStatusListener_ = nullptr;
     }
     if (userStatusListener_ != nullptr) {
         userStatusListener_->Stop();
-        userStatusListener_ = nullptr;
     }
 
     CloudDisk::OperationLogHandler::GetInstance().Stop();
@@ -339,15 +338,29 @@ void CloudSyncService::HandleStartReason(const SystemAbilityOnDemandReason& star
 void CloudSyncService::OnAddSystemAbility(int32_t systemAbilityId, const std::string &deviceId)
 {
     LOGI("OnAddSystemAbility systemAbilityId:%{public}d added!", systemAbilityId);
+    if (isStopping_.load()) {
+        LOGI("service is stopping, ignore OnAddSystemAbility, systemAbilityId:%{public}d", systemAbilityId);
+        return;
+    }
     if (systemAbilityId == COMMON_EVENT_SERVICE_ID) {
-        userStatusListener_->Start();
-        batteryStatusListener_->Start();
-        screenStatusListener_->Start();
-        networkSignalStrengthListener_->Start();
+        if (userStatusListener_ != nullptr) {
+            userStatusListener_->Start();
+        }
+        if (batteryStatusListener_ != nullptr) {
+            batteryStatusListener_->Start();
+        }
+        if (screenStatusListener_ != nullptr) {
+            screenStatusListener_->Start();
+        }
+        if (networkSignalStrengthListener_ != nullptr) {
+            networkSignalStrengthListener_->Start();
+        }
     } else if (systemAbilityId == SOFTBUS_SERVER_SA_ID) {
         auto sessionManager = make_shared<SessionManager>();
         sessionManager->Init();
-        userStatusListener_->AddObserver(sessionManager);
+        if (userStatusListener_ != nullptr) {
+            userStatusListener_->AddObserver(sessionManager);
+        }
         fileTransferManager_ = make_shared<FileTransferManager>(sessionManager);
         fileTransferManager_->Init();
     } else if (systemAbilityId == POWER_MANAGER_THERMAL_SERVICE_ID) {
