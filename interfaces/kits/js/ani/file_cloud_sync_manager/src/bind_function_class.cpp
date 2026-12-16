@@ -24,6 +24,26 @@ using namespace OHOS;
 using namespace OHOS::FileManagement::CloudSync;
 using namespace arkts::ani_signature;
 
+static ani_status BindCloudSyncManagerCheckTriggerMethods(ani_env *env, ani_class cls)
+{
+    std::string fSign = Builder::BuildSignatureDescriptor({Builder::BuildFunctionalObject(1, false)});
+    std::string vSign = Builder::BuildSignatureDescriptor({});
+    std::array methods = {
+        ani_native_function { "onCheckTriggerInner", fSign.c_str(),
+            reinterpret_cast<void *>(CloudSyncManagerAni::OnCheckTrigger) },
+        ani_native_function { "offCheckTriggerInner", vSign.c_str(),
+            reinterpret_cast<void *>(CloudSyncManagerAni::OffCheckTrigger) },
+        ani_native_function { "offCheckTriggerWithCallbackInner", fSign.c_str(),
+            reinterpret_cast<void *>(CloudSyncManagerAni::OffCheckTriggerWithCallback) },
+    };
+    ani_status ret = env->Class_BindStaticNativeMethods(cls, methods.data(), methods.size());
+    if (ret != ANI_OK) {
+        LOGE("bind check trigger native method failed. ret = %{public}d", ret);
+        return ret;
+    }
+    return ANI_OK;
+}
+
 static ani_status BindCloudSyncManagerMethods(ani_env *env, ani_class cls)
 {
     std::string ssbSign = Builder::BuildSignatureDescriptor(
@@ -41,8 +61,6 @@ static ani_status BindCloudSyncManagerMethods(ani_env *env, ani_class cls)
         Builder::BuildClass("std.core.Array"));
     std::string vIntStrSign = Builder::BuildSignatureDescriptor(
         {Builder::BuildInt(), Builder::BuildClass("std.core.String")});
-    std::string fSign = Builder::BuildSignatureDescriptor({Builder::BuildFunctionalObject(1, false)});
-    std::string vSign = Builder::BuildSignatureDescriptor({});
     std::array methods = {
         ani_native_function { "changeAppCloudSwitchInner", ssbSign.c_str(),
             reinterpret_cast<void *>(CloudSyncManagerAni::ChangeAppCloudSwitch) },
@@ -61,17 +79,13 @@ static ani_status BindCloudSyncManagerMethods(ani_env *env, ani_class cls)
             reinterpret_cast<void *>(CloudSyncManagerAni::GetDowngradeDownloadTaskState) },
         ani_native_function { "triggerCloudCheckInner", vIntStrSign.c_str(),
             reinterpret_cast<void *>(CloudSyncManagerAni::TriggerCloudCheck) },
-        ani_native_function { "onCheckTriggerInner", fSign.c_str(),
-            reinterpret_cast<void *>(CloudSyncManagerAni::OnCheckTrigger) },
-        ani_native_function { "offCheckTriggerInner", vSign.c_str(),
-            reinterpret_cast<void *>(CloudSyncManagerAni::OffCheckTrigger) },
     };
     ani_status ret = env->Class_BindStaticNativeMethods(cls, methods.data(), methods.size());
     if (ret != ANI_OK) {
         LOGE("bind static native method failed. ret = %{public}d", ret);
         return ret;
     };
-    return ANI_OK;
+    return BindCloudSyncManagerCheckTriggerMethods(env, cls);
 }
 
 static ani_status BindContextOnCloudSyncManager(ani_env *env)

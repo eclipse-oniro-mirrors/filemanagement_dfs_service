@@ -16,6 +16,7 @@
 #ifndef OHOS_FILEMGMT_CLOUD_CHECK_TRIGGER_CALLBACK_H
 #define OHOS_FILEMGMT_CLOUD_CHECK_TRIGGER_CALLBACK_H
 
+#include <memory>
 #include <string>
 
 #include "cloud_sync_constants.h"
@@ -28,6 +29,10 @@ public:
         const std::string &triggerBundleName) {};
     virtual void OnDeathRecipient() {};
     virtual void DeleteReference() {};
+    virtual bool IsSameCallback(const std::shared_ptr<CloudCheckTriggerCallback> &callback) const
+    {
+        return callback != nullptr && callback.get() == this;
+    }
 };
 } // namespace OHOS::FileManagement::CloudSync
 

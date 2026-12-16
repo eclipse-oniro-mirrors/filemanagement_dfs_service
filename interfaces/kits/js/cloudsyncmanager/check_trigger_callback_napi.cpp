@@ -25,7 +25,7 @@ CheckTriggerCallbackNapi::CheckTriggerCallbackNapi(napi_env env, napi_value fun)
 {
     if (fun != nullptr) {
         std::lock_guard<std::mutex> lock(refMtx_);
-        auto status = napi_create_reference(env_, fun, 1, &callbackRef_);
+        auto status = napi_create_reference(env, fun, 1, &callbackRef_);
         if (status != napi_ok) {
             callbackRef_ = nullptr;
             LOGE("Failed to create check trigger callback reference, status: %{public}d", status);
@@ -109,5 +109,11 @@ void CheckTriggerCallbackNapi::DeleteReference()
         napi_delete_reference(env_, callbackRef_);
         callbackRef_ = nullptr;
     }
+}
+
+napi_ref CheckTriggerCallbackNapi::GetCallbackRef()
+{
+    std::lock_guard<std::mutex> lock(refMtx_);
+    return callbackRef_;
 }
 } // namespace OHOS::FileManagement::CloudSync

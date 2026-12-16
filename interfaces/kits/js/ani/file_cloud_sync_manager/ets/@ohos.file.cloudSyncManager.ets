@@ -273,6 +273,7 @@ export default namespace cloudSyncManager  {
         static native triggerCloudCheckInner(userId: int, bundleName: string): void;
         static native onCheckTriggerInner(callback: Callback<CheckTriggerInfo>): void;
         static native offCheckTriggerInner(): void;
+        static native offCheckTriggerWithCallbackInner(callback: Callback<CheckTriggerInfo>): void;
     };
 
     export function changeAppCloudSwitch(accountId: string, bundleName: string, status: boolean): Promise<void> {
@@ -551,8 +552,12 @@ export default namespace cloudSyncManager  {
         StaticFunction.onCheckTriggerInner(callback);
     }
 
-    export function offCheckTrigger(): void {
-        StaticFunction.offCheckTriggerInner();
+    export function offCheckTrigger(callback?: Callback<CheckTriggerInfo>): void {
+        if (callback !== undefined) {
+            StaticFunction.offCheckTriggerWithCallbackInner(callback);
+        } else {
+            StaticFunction.offCheckTriggerInner();
+        }
     }
 
 }

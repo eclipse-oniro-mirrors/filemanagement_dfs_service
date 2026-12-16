@@ -32,6 +32,7 @@ public:
     void OnCheckTriggered(CheckTriggerReason reason, const std::string &bundleName,
         const std::string &triggerBundleName) override;
     void DeleteReference() override;
+    bool IsSameCallback(const std::shared_ptr<CloudCheckTriggerCallback> &callback) const override;
 
 private:
     ani_status GetCheckTriggerInfo(CheckTriggerReason reason, const std::string &bundleName,

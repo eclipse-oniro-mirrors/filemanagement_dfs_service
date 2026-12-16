@@ -15,8 +15,11 @@
 
 #include "cloud_sync_manager_n_exporter.h"
 
+#include <cstdint>
 #include <memory>
 #include <mutex>
+#include <unordered_set>
+#include <vector>
 
 #include <sys/types.h>
 
@@ -37,7 +40,47 @@ static constexpr uint32_t BUNDLES_MAX_SIZE = 20;
 
 namespace {
 std::mutex g_checkTriggerCallbackMutex;
-CheckTriggerCallbackInfo g_checkTriggerCallbackInfo;
+std::unordered_set<std::shared_ptr<CheckTriggerCallbackInfo>> g_checkTriggerCallbackList;
+
+bool IsSameCheckTriggerCallback(napi_env env, const std::shared_ptr<CloudCheckTriggerCallback> &callback,
+    napi_value funVal)
+{
+    auto napiCallback = std::static_pointer_cast<CheckTriggerCallbackNapi>(callback);
+    if (env == nullptr || napiCallback == nullptr || funVal == nullptr) {
+        return false;
+    }
+    napi_ref callbackRef = napiCallback->GetCallbackRef();
+    if (callbackRef == nullptr) {
+        return false;
+    }
+    napi_value registered = nullptr;
+    napi_status status = napi_get_reference_value(env, callbackRef, &registered);
+    if (status != napi_ok || registered == nullptr) {
+        LOGE("get check trigger callback reference failed, status: %{public}d", status);
+        return false;
+    }
+    bool isSame = false;
+    status = napi_strict_equals(env, registered, funVal, &isSame);
+    if (status != napi_ok) {
+        LOGE("check trigger callback strict equals failed, status: %{public}d", status);
+        return false;
+    }
+    return isSame;
+}
+
+// No need to lock
+std::shared_ptr<CheckTriggerCallbackInfo> GetCheckTriggerCallbackInfo(napi_env env, napi_value callback)
+{
+    for (const auto &callbackInfo : g_checkTriggerCallbackList) {
+        if (callbackInfo == nullptr) {
+            continue;
+        }
+        if (IsSameCheckTriggerCallback(env, callbackInfo->callback, callback)) {
+            return callbackInfo;
+        }
+    }
+    return nullptr;
+}
 }
 
 napi_value ChangeAppCloudSwitch(napi_env env, napi_callback_info info)
@@ -616,56 +659,141 @@ napi_value TriggerCloudCheck(napi_env env, napi_callback_info info)
 
 napi_value OnCheckTrigger(napi_env env, napi_callback_info info)
 {
-    NFuncArg funcArg(env, info);
-    if (!funcArg.InitArgs(static_cast<size_t>(NARG_CNT::ONE))) {
+    size_t argc = 1;
+    napi_value argv[1] = {0};
+    NAPI_CALL(env, napi_get_cb_info(env, info, &argc, argv, NULL, NULL));
+    if (argc != 1) {
+        LOGE("OnCheckTrigger arguments unmatched, argc: %{public}zu", argc);
         NError(E_PARAMS).ThrowErrWithMsg(env, "Number of arguments unmatched");
         return nullptr;
     }
-    if (!NVal(env, funcArg[(int)NARG_POS::FIRST]).TypeIs(napi_function)) {
+    if (!NVal(env, argv[0]).TypeIs(napi_function)) {
+        LOGE("OnCheckTrigger callback is not a function");
         NError(E_PARAMS).ThrowErr(env);
         return nullptr;
     }
 
+    napi_value funVal = argv[0];
     std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
-    if (g_checkTriggerCallbackInfo.callback != nullptr) {
-        LOGI("check trigger callback already exist");
+    auto existedInfo = GetCheckTriggerCallbackInfo(env, funVal);
+    if (existedInfo != nullptr) {
+        LOGI("check trigger callback already exist, callbackId: %{public}s", existedInfo->callbackId.c_str());
         return NVal::CreateUndefined(env).val_;
     }
 
-    CheckTriggerCallbackInfo callbackInfo;
-    callbackInfo.callbackId = CloudDisk::CloudFileUtils::GenerateUuid();
-    callbackInfo.callback =
-        make_shared<CheckTriggerCallbackNapi>(env, NVal(env, funcArg[(int)NARG_POS::FIRST]).val_);
-    int32_t ret = CloudSyncManager::GetInstance().RegisterCheckTriggerCallback(callbackInfo);
+    auto napiCallback = make_shared<CheckTriggerCallbackNapi>(env, funVal);
+    if (napiCallback->GetCallbackRef() == nullptr) {
+        LOGE("OnCheckTrigger create callback reference failed");
+        NError(E_PARAMS).ThrowErr(env);
+        return nullptr;
+    }
+    auto callbackInfo = make_shared<CheckTriggerCallbackInfo>();
+    callbackInfo->callbackId = CloudDisk::CloudFileUtils::GenerateUuid();
+    callbackInfo->callback = napiCallback;
+    int32_t ret = CloudSyncManager::GetInstance().RegisterCheckTriggerCallback(*callbackInfo);
     if (ret != E_OK) {
         LOGE("OnCheckTrigger register failed, ret: %{public}d", ret);
         NError(Convert2JsErrNum(ret)).ThrowErr(env);
         return nullptr;
     }
-    g_checkTriggerCallbackInfo = callbackInfo;
+    g_checkTriggerCallbackList.insert(callbackInfo);
+    LOGI("OnCheckTrigger register success, callbackId: %{public}s", callbackInfo->callbackId.c_str());
     return NVal::CreateUndefined(env).val_;
 }
 
-napi_value OffCheckTrigger(napi_env env, napi_callback_info info)
+static napi_value UnRegisterAllCheckTriggerCallbacks(napi_env env)
 {
-    NFuncArg funcArg(env, info);
-    if (!funcArg.InitArgs(static_cast<size_t>(NARG_CNT::ZERO))) {
-        NError(E_PARAMS).ThrowErrWithMsg(env, "Number of arguments unmatched");
+    // The empty callback info is only used for permission verification, and does not unregister any callback.
+    CheckTriggerCallbackInfo emptyCallbackInfo;
+    int32_t emptyRet = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(emptyCallbackInfo);
+    if (emptyRet != E_OK) {
+        LOGE("OffCheckTrigger unregister failed, ret: %{public}d", emptyRet);
+        NError(Convert2JsErrNum(emptyRet)).ThrowErr(env);
         return nullptr;
     }
-
     std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
-    int32_t ret = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(g_checkTriggerCallbackInfo);
+    int32_t firstErr = E_OK;
+    for (auto it = g_checkTriggerCallbackList.begin(); it != g_checkTriggerCallbackList.end();) {
+        auto callbackInfo = *it;
+        if (callbackInfo == nullptr) {
+            ++it;
+            continue;
+        }
+        int32_t ret = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(*callbackInfo);
+        if (ret != E_OK) {
+            LOGE("OffCheckTrigger unregister failed, ret: %{public}d", ret);
+            if (firstErr == E_OK) {
+                firstErr = ret;
+            }
+            ++it;
+            continue;
+        }
+        if (callbackInfo->callback != nullptr) {
+            callbackInfo->callback->DeleteReference();
+        }
+        it = g_checkTriggerCallbackList.erase(it);
+    }
+    if (firstErr != E_OK) {
+        NError(Convert2JsErrNum(firstErr)).ThrowErr(env);
+        return nullptr;
+    }
+    return NVal::CreateUndefined(env).val_;
+}
+
+static napi_value UnRegisterCheckTriggerCallback(napi_env env, napi_value funVal)
+{
+    std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
+    auto callbackInfo = GetCheckTriggerCallbackInfo(env, funVal);
+    auto targetInfo = callbackInfo;
+    if (targetInfo == nullptr) {
+        auto napiCallback = make_shared<CheckTriggerCallbackNapi>(env, funVal);
+        targetInfo = make_shared<CheckTriggerCallbackInfo>();
+        targetInfo->callback = napiCallback;
+    }
+    int32_t ret = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(*targetInfo);
     if (ret != E_OK) {
         LOGE("OffCheckTrigger unregister failed, ret: %{public}d", ret);
         NError(Convert2JsErrNum(ret)).ThrowErr(env);
         return nullptr;
     }
-    if (g_checkTriggerCallbackInfo.callback != nullptr) {
-        g_checkTriggerCallbackInfo.callback->DeleteReference();
+    if (callbackInfo != nullptr) {
+        if (callbackInfo->callback != nullptr) {
+            callbackInfo->callback->DeleteReference();
+        }
+        g_checkTriggerCallbackList.erase(callbackInfo);
     }
-    g_checkTriggerCallbackInfo = CheckTriggerCallbackInfo();
     return NVal::CreateUndefined(env).val_;
+}
+
+napi_value OffCheckTrigger(napi_env env, napi_callback_info info)
+{
+    size_t argc = 2;
+    napi_value args[2] = { nullptr, nullptr };
+    napi_value thisVar = nullptr;
+    void *data = nullptr;
+    napi_status status = napi_get_cb_info(env, info, &argc, args, &thisVar, &data);
+    if (status != napi_ok || argc > 1) {
+        LOGE("OffCheckTrigger arguments unmatched, status: %{public}d, argc: %{public}zu", status, argc);
+        NError(E_PARAMS).ThrowErrWithMsg(env, "Number of arguments unmatched");
+        return nullptr;
+    }
+    bool hasCallback = argc == 1;
+    napi_value funVal = nullptr;
+    if (hasCallback) {
+        funVal = args[0];
+        if (NVal(env, funVal).TypeIs(napi_undefined)) {
+            hasCallback = false;
+            funVal = nullptr;
+        } else if (!NVal(env, funVal).TypeIs(napi_function)) {
+            LOGE("OffCheckTrigger callback is not a function");
+            NError(E_PARAMS).ThrowErr(env);
+            return nullptr;
+        }
+    }
+    if (hasCallback) {
+        return UnRegisterCheckTriggerCallback(env, funVal);
+    }
+    return UnRegisterAllCheckTriggerCallbacks(env);
 }
 
 } // namespace OHOS::FileManagement::CloudSync

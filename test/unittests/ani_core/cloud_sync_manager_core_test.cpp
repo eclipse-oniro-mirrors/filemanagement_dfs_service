@@ -544,8 +544,8 @@ HWTEST_F(CloudSyncManagerCoreTest, DoRegisterCheckTriggerCallbackTest001, TestSi
         EXPECT_CALL(cloudMock, RegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
         auto data = CloudSyncManagerCore::DoRegisterCheckTriggerCallback(callback);
         EXPECT_TRUE(data.IsSuccess());
-        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
-        auto unregisterData = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).Times(2).WillRepeatedly(Return(E_OK));
+        auto unregisterData = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_TRUE(unregisterData.IsSuccess());
     } catch (...) {
         EXPECT_TRUE(false);
@@ -592,8 +592,8 @@ HWTEST_F(CloudSyncManagerCoreTest, DoRegisterCheckTriggerCallbackTest003, TestSi
         data = CloudSyncManagerCore::DoRegisterCheckTriggerCallback(callback);
         EXPECT_TRUE(data.IsSuccess());
 
-        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
-        auto unregisterData = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).Times(2).WillRepeatedly(Return(E_OK));
+        auto unregisterData = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_TRUE(unregisterData.IsSuccess());
     } catch (...) {
         EXPECT_TRUE(false);
@@ -604,7 +604,7 @@ HWTEST_F(CloudSyncManagerCoreTest, DoRegisterCheckTriggerCallbackTest003, TestSi
 
 /**
  * @tc.name: DoRegisterCheckTriggerCallbackTest004
- * @tc.desc: Verify an already registered check trigger callback is not registered again.
+ * @tc.desc: Verify multiple distinct check trigger callbacks can be registered and all are unregistered.
  * @tc.type: FUNC
  */
 HWTEST_F(CloudSyncManagerCoreTest, DoRegisterCheckTriggerCallbackTest004, TestSize.Level1)
@@ -613,15 +613,15 @@ HWTEST_F(CloudSyncManagerCoreTest, DoRegisterCheckTriggerCallbackTest004, TestSi
     try {
         auto callback = std::make_shared<CloudCheckTriggerCallback>();
         auto &cloudMock = CloudSyncManagerImplMock::GetInstance();
-        EXPECT_CALL(cloudMock, RegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
+        EXPECT_CALL(cloudMock, RegisterCheckTriggerCallback(_)).Times(2).WillRepeatedly(Return(E_OK));
         auto data = CloudSyncManagerCore::DoRegisterCheckTriggerCallback(callback);
         EXPECT_TRUE(data.IsSuccess());
         data = CloudSyncManagerCore::DoRegisterCheckTriggerCallback(
             std::make_shared<CloudCheckTriggerCallback>());
         EXPECT_TRUE(data.IsSuccess());
 
-        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
-        auto unregisterData = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).Times(3).WillRepeatedly(Return(E_OK));
+        auto unregisterData = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_TRUE(unregisterData.IsSuccess());
     } catch (...) {
         EXPECT_TRUE(false);
@@ -649,8 +649,8 @@ HWTEST_F(CloudSyncManagerCoreTest, DoRegisterCheckTriggerCallbackTest005, TestSi
         data = CloudSyncManagerCore::DoRegisterCheckTriggerCallback(callback);
         EXPECT_TRUE(data.IsSuccess());
 
-        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
-        auto unregisterData = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).Times(2).WillRepeatedly(Return(E_OK));
+        auto unregisterData = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_TRUE(unregisterData.IsSuccess());
     } catch (...) {
         EXPECT_TRUE(false);
@@ -670,7 +670,7 @@ HWTEST_F(CloudSyncManagerCoreTest, DoUnRegisterCheckTriggerCallbackTest006, Test
     try {
         auto &cloudMock = CloudSyncManagerImplMock::GetInstance();
         EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
-        auto data = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        auto data = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_TRUE(data.IsSuccess());
     } catch (...) {
         EXPECT_TRUE(false);
@@ -696,10 +696,11 @@ HWTEST_F(CloudSyncManagerCoreTest, DoUnRegisterCheckTriggerCallbackTest007, Test
 
         EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_))
             .WillOnce(Return(E_SA_LOAD_FAILED))
+            .WillOnce(Return(E_OK))
             .WillOnce(Return(E_OK));
-        auto unregisterData = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        auto unregisterData = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_FALSE(unregisterData.IsSuccess());
-        unregisterData = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        unregisterData = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_TRUE(unregisterData.IsSuccess());
     } catch (...) {
         EXPECT_TRUE(false);
@@ -732,8 +733,8 @@ HWTEST_F(CloudSyncManagerCoreTest, DoUnRegisterCheckTriggerCallbackTest008, Test
         auto data = CloudSyncManagerCore::DoRegisterCheckTriggerCallback(callback);
         EXPECT_TRUE(data.IsSuccess());
 
-        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
-        auto unregisterData = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).Times(2).WillRepeatedly(Return(E_OK));
+        auto unregisterData = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_TRUE(unregisterData.IsSuccess());
         EXPECT_TRUE(callback->deleted_);
     } catch (...) {
@@ -762,8 +763,8 @@ HWTEST_F(CloudSyncManagerCoreTest, DoUnRegisterCheckTriggerCallbackTest009, Test
         auto data = CloudSyncManagerCore::DoRegisterCheckTriggerCallback(callback);
         EXPECT_TRUE(data.IsSuccess());
 
-        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).WillOnce(Return(E_OK));
-        auto unregisterData = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+        EXPECT_CALL(cloudMock, UnRegisterCheckTriggerCallback(_)).Times(2).WillRepeatedly(Return(E_OK));
+        auto unregisterData = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
         EXPECT_TRUE(unregisterData.IsSuccess());
     } catch (...) {
         EXPECT_TRUE(false);

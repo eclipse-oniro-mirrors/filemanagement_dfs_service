@@ -15,8 +15,11 @@
 
 #include "cloud_sync_manager_core.h"
 
+#include <memory>
 #include <mutex>
 #include <sys/types.h>
+#include <unordered_set>
+#include <vector>
 
 #include "check_trigger_callback_info.h"
 #include "cloud_file_utils.h"
@@ -29,7 +32,20 @@ using namespace std;
 namespace {
     static constexpr int32_t BUNDLES_MAX_SIZE = 20;
     std::mutex g_checkTriggerCallbackMutex;
-    CheckTriggerCallbackInfo g_checkTriggerCallbackInfo;
+    std::unordered_set<std::shared_ptr<CheckTriggerCallbackInfo>> g_checkTriggerCallbackList;
+
+    // No need to lock
+    std::shared_ptr<CheckTriggerCallbackInfo> GetCheckTriggerCallbackInfo(
+        const std::shared_ptr<CloudCheckTriggerCallback> &callback)
+    {
+        for (const auto &callbackInfo : g_checkTriggerCallbackList) {
+            if (callbackInfo != nullptr && callbackInfo->callback != nullptr &&
+                callbackInfo->callback->IsSameCallback(callback)) {
+                return callbackInfo;
+            }
+        }
+        return nullptr;
+    }
     }
 
 FsResult<void> CloudSyncManagerCore::DoChangeAppCloudSwitch(
@@ -161,44 +177,103 @@ FsResult<void> CloudSyncManagerCore::DoTriggerCloudCheck(int32_t userId, const s
 FsResult<void> CloudSyncManagerCore::DoRegisterCheckTriggerCallback(
     const std::shared_ptr<CloudCheckTriggerCallback> &callback)
 {
-    LOGI("RegisterCheckTriggerCallback entrance");
     if (callback == nullptr) {
         LOGE("callback is invalid");
         return FsResult<void>::Error(JsErrCode::E_INVALID_ARGUMENT);
     }
 
-    std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
-    if (g_checkTriggerCallbackInfo.callback != nullptr) {
-        LOGI("check trigger callback already exist");
+    std::shared_ptr<CheckTriggerCallbackInfo> existedInfo;
+    {
+        std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
+        existedInfo = GetCheckTriggerCallbackInfo(callback);
+    }
+    if (existedInfo != nullptr) {
+        LOGI("check trigger callback already exist, callbackId: %{public}s", existedInfo->callbackId.c_str());
         return FsResult<void>::Success();
     }
 
-    CheckTriggerCallbackInfo callbackInfo;
-    callbackInfo.callbackId = CloudDisk::CloudFileUtils::GenerateUuid();
-    callbackInfo.callback = callback;
-    int32_t result = CloudSyncManager::GetInstance().RegisterCheckTriggerCallback(callbackInfo);
+    auto callbackInfo = std::make_shared<CheckTriggerCallbackInfo>();
+    callbackInfo->callbackId = CloudDisk::CloudFileUtils::GenerateUuid();
+    callbackInfo->callback = callback;
+    int32_t result = CloudSyncManager::GetInstance().RegisterCheckTriggerCallback(*callbackInfo);
     if (result != E_OK) {
         LOGE("RegisterCheckTriggerCallback failed. ret = %{public}d", result);
-        g_checkTriggerCallbackInfo = CheckTriggerCallbackInfo();
         return FsResult<void>::Error(Convert2ErrNum(result));
     }
-    g_checkTriggerCallbackInfo = callbackInfo;
+    {
+        std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
+        g_checkTriggerCallbackList.insert(callbackInfo);
+    }
     return FsResult<void>::Success();
 }
 
-FsResult<void> CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback()
+FsResult<void> CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback(
+    const std::shared_ptr<CloudCheckTriggerCallback> &callback)
 {
-    LOGI("UnRegisterCheckTriggerCallback entrance");
-    std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
-    int32_t result = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(g_checkTriggerCallbackInfo);
+    if (callback == nullptr) {
+        LOGE("callback is invalid");
+        return FsResult<void>::Error(JsErrCode::E_INVALID_ARGUMENT);
+    }
+    std::shared_ptr<CheckTriggerCallbackInfo> existedInfo;
+    {
+        std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
+        existedInfo = GetCheckTriggerCallbackInfo(callback);
+    }
+    auto callbackInfo = existedInfo;
+    if (callbackInfo == nullptr) {
+        callbackInfo = std::make_shared<CheckTriggerCallbackInfo>();
+        callbackInfo->callback = callback;
+    }
+    int32_t result = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(*callbackInfo);
     if (result != E_OK) {
         LOGE("UnRegisterCheckTriggerCallback failed. ret = %{public}d", result);
         return FsResult<void>::Error(Convert2ErrNum(result));
     }
-    if (g_checkTriggerCallbackInfo.callback != nullptr) {
-        g_checkTriggerCallbackInfo.callback->DeleteReference();
+    if (existedInfo != nullptr) {
+        std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
+        if (g_checkTriggerCallbackList.erase(existedInfo) > 0 && existedInfo->callback != nullptr) {
+            existedInfo->callback->DeleteReference();
+        }
     }
-    g_checkTriggerCallbackInfo = CheckTriggerCallbackInfo();
+    return FsResult<void>::Success();
+}
+
+FsResult<void> CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback()
+{
+    // The empty callback info is only used for permission verification, and does not unregister any callback.
+    CheckTriggerCallbackInfo emptyCallbackInfo;
+    int32_t emptyRet = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(emptyCallbackInfo);
+    if (emptyRet != E_OK) {
+        LOGE("UnRegisterAllCheckTriggerCallback failed. ret = %{public}d", emptyRet);
+        return FsResult<void>::Error(Convert2ErrNum(emptyRet));
+    }
+    std::vector<std::shared_ptr<CheckTriggerCallbackInfo>> callbackInfos;
+    {
+        std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
+        for (const auto &callbackInfo : g_checkTriggerCallbackList) {
+            if (callbackInfo != nullptr) {
+                callbackInfos.push_back(callbackInfo);
+            }
+        }
+    }
+    int32_t firstErr = E_OK;
+    for (const auto &callbackInfo : callbackInfos) {
+        int32_t result = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(*callbackInfo);
+        if (result != E_OK) {
+            LOGE("UnRegisterAllCheckTriggerCallback failed. ret = %{public}d", result);
+            if (firstErr == E_OK) {
+                firstErr = result;
+            }
+            continue;
+        }
+        std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
+        if (g_checkTriggerCallbackList.erase(callbackInfo) > 0 && callbackInfo->callback != nullptr) {
+            callbackInfo->callback->DeleteReference();
+        }
+    }
+    if (firstErr != E_OK) {
+        return FsResult<void>::Error(Convert2ErrNum(firstErr));
+    }
     return FsResult<void>::Success();
 }
 } // namespace OHOS::FileManagement::CloudSync

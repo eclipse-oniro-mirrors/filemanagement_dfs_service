@@ -648,25 +648,17 @@ int32_t CloudSyncService::UnRegisterFileSyncCallbackInner(const string &callback
     return E_OK;
 }
 
-int32_t CloudSyncService::UnRegisterCheckTriggerCallbackInner(const string &callbackId, const string &bundleName)
+int32_t CloudSyncService::UnRegisterCheckTriggerCallbackInner(const string &callbackId)
 {
     LOGI("Begin UnRegisterCheckTriggerCallbackInner");
     RETURN_ON_ERR(CheckPermissions(PERM_CLOUD_SYNC_MANAGER, true));
 
-    string targetBundleName = bundleName;
-    string callerBundleName = "";
-    int32_t ret = GetTargetBundleName(targetBundleName, callerBundleName);
-    if (ret != E_OK) {
-        LOGE("get bundle name failed: %{public}d", ret);
-        return ret;
-    }
-
     BundleNameUserInfo bundleNameUserInfo;
-    ret = GetBundleNameUserInfo(bundleNameUserInfo);
+    int32_t ret = GetBundleNameUserInfo(bundleNameUserInfo);
     if (ret != E_OK) {
         return ret;
     }
-    dataSyncManager_->UnRegisterCheckTriggerCallback(targetBundleName, bundleNameUserInfo, callbackId);
+    dataSyncManager_->UnRegisterCheckTriggerCallback(bundleNameUserInfo.bundleName, bundleNameUserInfo, callbackId);
     LOGI("End UnRegisterCheckTriggerCallbackInner");
     return E_OK;
 }
@@ -732,8 +724,7 @@ int32_t CloudSyncService::RegisterFileSyncCallbackInner(const sptr<IRemoteObject
 }
 
 int32_t CloudSyncService::RegisterCheckTriggerCallbackInner(const sptr<IRemoteObject> &remoteObject,
-                                                            const string &callbackId,
-                                                            const string &bundleName)
+                                                            const string &callbackId)
 {
     LOGI("Begin RegisterCheckTriggerCallbackInner");
     RETURN_ON_ERR(CheckPermissions(PERM_CLOUD_SYNC_MANAGER, true));
@@ -743,21 +734,14 @@ int32_t CloudSyncService::RegisterCheckTriggerCallbackInner(const sptr<IRemoteOb
         return E_INVAL_ARG;
     }
 
-    string targetBundleName = bundleName;
-    string callerBundleName = "";
-    int32_t ret = GetTargetBundleName(targetBundleName, callerBundleName);
-    if (ret != E_OK) {
-        LOGE("get bundle name failed: %{public}d", ret);
-        return ret;
-    }
-
     BundleNameUserInfo bundleNameUserInfo;
-    ret = GetBundleNameUserInfo(bundleNameUserInfo);
+    int32_t ret = GetBundleNameUserInfo(bundleNameUserInfo);
     if (ret != E_OK) {
         return ret;
     }
     auto callback = iface_cast<ICheckTriggerCallback>(remoteObject);
-    dataSyncManager_->RegisterCheckTriggerCallback(targetBundleName, bundleNameUserInfo, callbackId, callback);
+    dataSyncManager_->RegisterCheckTriggerCallback(
+        bundleNameUserInfo.bundleName, bundleNameUserInfo, callbackId, callback);
     LOGI("End RegisterCheckTriggerCallbackInner");
     return E_OK;
 }
