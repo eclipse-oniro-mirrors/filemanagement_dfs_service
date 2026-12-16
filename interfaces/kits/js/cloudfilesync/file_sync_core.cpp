@@ -121,7 +121,10 @@ FsResult<void> FileSyncCore::DoStart()
     string bundleName = GetBundleName();
     int32_t ret = CloudSyncManager::GetInstance().StartFileSync(bundleName);
     if (ret != E_OK) {
-        LOGE("Start Sync error, result: %{public}d", ret);
+        LOGE("Start Sync error, result: %{public}d, errorCode: %{public}d", ret, Convert2ErrNum(ret));
+        if (errMessageTable_.find(ret) != errMessageTable_.end()) {
+            return FsResult<void>::ErrorWithMsg(Convert2ErrNum(ret), Convert2JsErrMsg(ret));
+        }
         return FsResult<void>::Error(Convert2ErrNum(ret));
     }
 

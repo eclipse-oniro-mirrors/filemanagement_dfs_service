@@ -129,6 +129,10 @@ enum CloudSyncServiceErrCode : ErrCode {
  
     E_NETWORK_SIGNAL_STRENGTH_LOW,
 
+    E_CLOUD_SDK_INIT_FAILED,
+
+    E_CLOUD_SDK_SWITCH_OFF,
+
     E_SOURCE_BASIC = 10000,
 
     E_THM_SOURCE_BASIC = E_SOURCE_BASIC + 1000,
@@ -250,11 +254,15 @@ const std::unordered_map<int32_t, int32_t> errCodeTable {
     { E_OPERATION_DENY, E_OPERATION_NOT_PERMITTED},
     { E_URI_NOT_EXIST, E_NO_FILE_OR_DIR},
     { E_INVAL_PARAM, E_INVALID_ARGUMENT},
-    { E_UNKNOWN_FAULT, E_UNKNOWN_ERR }
+    { E_UNKNOWN_FAULT, E_UNKNOWN_ERR },
+    { E_CLOUD_SDK_INIT_FAILED, E_CLOUD_NOT_READY },
+    { E_CLOUD_SDK_SWITCH_OFF, E_CLOUD_NOT_READY }
 };
 
 const std::unordered_map<int32_t, std::string> errMessageTable_ {
-    { E_UNKNOWN_FAULT, "Unknown error. The possible causes is getxattr failed." }
+    { E_UNKNOWN_FAULT, "Unknown error. The possible causes is getxattr failed." },
+    { E_CLOUD_SDK_INIT_FAILED, "Failed to init cloud sdk, please check the cloud account status and retry." },
+    { E_CLOUD_SDK_SWITCH_OFF, "The cloud sync switch is off or the cloud status is not ok." }
 };
 
 const std::unordered_map<int32_t, int32_t> metricsIndex {

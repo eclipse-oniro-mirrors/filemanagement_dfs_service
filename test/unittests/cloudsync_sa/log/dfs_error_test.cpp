@@ -131,4 +131,29 @@ HWTEST_F(DfsErrorTest, Convert2MetricsIndexTest001, TestSize.Level1)
     }
     GTEST_LOG_(INFO) << "Convert2MetricsIndexTest001 End";
 }
+
+/**
+ * @tc.name: CloudSdkSceneCodeTest001
+ * @tc.desc: all E_CLOUD_SDK scene codes map back to E_CLOUD_NOT_READY with their own msg
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(DfsErrorTest, CloudSdkSceneCodeTest001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "CloudSdkSceneCodeTest001 Start";
+    try {
+        std::vector<int32_t> sceneCodes = {
+            E_CLOUD_SDK_INIT_FAILED,
+            E_CLOUD_SDK_SWITCH_OFF,
+        };
+        for (auto sceneCode : sceneCodes) {
+            EXPECT_EQ(Convert2JsErrNum(sceneCode), E_CLOUD_NOT_READY);
+            EXPECT_STREQ(Convert2JsErrMsg(sceneCode).c_str(), errMessageTable_.at(sceneCode).c_str());
+        }
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "CloudSdkSceneCodeTest001 ERROR";
+    }
+    GTEST_LOG_(INFO) << "CloudSdkSceneCodeTest001 End";
+}
 } // namespace OHOS::FileManagement::Test
