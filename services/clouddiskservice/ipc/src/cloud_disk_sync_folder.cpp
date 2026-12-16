@@ -575,14 +575,19 @@ int32_t CloudDiskSyncFolder::PathToMntPathBySandboxPath(const string &path, cons
 
 bool CloudDiskSyncFolder::PathToMntPathByPhysicalPath(const string &path, const string &userId, string &realPath)
 {
-    string physicalPath = "/data/service/el2/" + userId + "/hmdfs/account/files/Docs";
-    string replacementPath = "/mnt/hmdfs/" + userId + "/account/device_view/local/files/Docs";
-
-    if (path.substr(0, physicalPath.length()) != physicalPath) {
+    // Delegate to the validated free converter (single source of truth for physical->mnt).
+    string converted;
+    if (PhysicalPathToMntPath(path, converted) != E_OK) {
         LOGE("replace path failed");
         return false;
     }
-    realPath = replacementPath + path.substr(physicalPath.length());
+    // Keep the caller-supplied userId binding: a path from another user's tree still fails.
+    const string expectedPrefix = "/mnt/hmdfs/" + userId + "/";
+    if (converted.compare(0, expectedPrefix.size(), expectedPrefix) != 0) {
+        LOGE("replace path failed");
+        return false;
+    }
+    realPath = std::move(converted);
     return true;
 }
 

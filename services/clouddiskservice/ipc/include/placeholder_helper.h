@@ -40,6 +40,11 @@ constexpr uint8_t FILE_SYNC_STATE_PLACEHOLDER_SHIFT = 5;
 // non-physical inputs and prefix collisions with E_INVALID_ARG.
 int32_t PhysicalPathToMntPath(const std::string &path, std::string &mntPath);
 
+// The inverse of PhysicalPathToMntPath; free functions stay real in all tests because
+// mock stubs only replace class methods. Rejects non-mnt inputs, prefix collisions
+// (e.g. .../DocsEvil) and cross-user paths with E_INVALID_ARG.
+int32_t MntPathToPhysicalPath(const std::string &path, int32_t userId, std::string &physicalPath);
+
 bool IsPlaceholderState(uint8_t placeholderState);
 bool IsCountedPlaceholder(uint8_t placeholderState);
 bool IsValidPlaceholderState(uint8_t placeholderState);

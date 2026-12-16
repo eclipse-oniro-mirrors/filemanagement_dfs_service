@@ -88,6 +88,26 @@ int32_t PhysicalPathToMntPath(const std::string &path, std::string &mntPath)
     return E_OK;
 }
 
+int32_t MntPathToPhysicalPath(const std::string &path, int32_t userId, std::string &physicalPath)
+{
+    const std::string mntPrefix = "/mnt/hmdfs/" + std::to_string(userId) +
+                                  "/account/device_view/local/files/Docs";
+    const std::string physicalPrefix = "/data/service/el2/" + std::to_string(userId) +
+                                       "/hmdfs/account/files/Docs";
+    // The mnt Docs root itself is convertible (the inverse PhysicalPathToMntPath accepts
+    // the physical root), so only strictly shorter paths are rejected.
+    if (path.size() < mntPrefix.size() || path.compare(0, mntPrefix.size(), mntPrefix) != 0) {
+        return E_INVALID_ARG;
+    }
+    // Boundary after the prefix: reject sibling directories (e.g. .../DocsEvil), mirroring
+    // PhysicalPathToMntPath.
+    if (path.size() > mntPrefix.size() && path[mntPrefix.size()] != '/') {
+        return E_INVALID_ARG;
+    }
+    physicalPath = physicalPrefix + path.substr(mntPrefix.size());
+    return E_OK;
+}
+
 namespace {
 constexpr size_t PLACEHOLDER_COUNT_SIZE = sizeof(uint32_t);
 constexpr uint32_t BYTE_MASK = UCHAR_MAX;
@@ -136,7 +156,7 @@ std::string GetFileName(const std::string &path)
 // are only observable by upper-layer watchers through the hmdfs view. Falls back to the
 // inputs; must decide before the first write, since a partial count update retried on
 // another namespace would double the delta.
-bool NormalizeToMntView(const std::string &syncRoot,
+void NormalizeToMntView(const std::string &syncRoot,
                         const std::string &path,
                         std::string &root,
                         std::string &filePath)
@@ -149,23 +169,22 @@ bool NormalizeToMntView(const std::string &syncRoot,
     int32_t pathRet = PhysicalPathToMntPath(path, mntPath);
     if (rootRet != E_OK || pathRet != E_OK) {
         if ((rootRet == E_OK) != (pathRet == E_OK)) {
-            // One physical and one non-physical input: a caller-side namespace mix-up that
-            // silently degrades to physical writes; leave a trace for troubleshooting.
-            LOGW("Mixed namespace inputs, keep physical, ret:%{public}d/%{public}d, path:%{public}s",
+            // One physical and one non-physical input: a caller-side namespace mix-up; the
+            // gate below then yields no writes; leave a trace for troubleshooting.
+            LOGW("Mixed namespace inputs, keep original inputs, ret:%{public}d/%{public}d, path:%{public}s",
                  rootRet, pathRet, GetAnonyStringStrictly(path).c_str());
         }
-        return false;
+        return;
     }
     // Probe the first write target to verify the mnt view is alive (e.g. hmdfs mounted).
     if (access(GetParentPath(mntPath).c_str(), F_OK) != 0) {
         int32_t err = errno;
         LOGW("Mnt view is not usable, keep physical namespace, errno:%{public}d, path:%{public}s, probe:%{public}s",
              err, GetAnonyStringStrictly(path).c_str(), GetAnonyStringStrictly(GetParentPath(mntPath)).c_str());
-        return false;
+        return;
     }
     root = std::move(mntRoot);
     filePath = std::move(mntPath);
-    return true;
 }
 
 int32_t ReadFileSyncStateByteNoLock(const std::string &path, uint8_t &state, bool missingAsZero)
@@ -572,7 +591,7 @@ int32_t RefreshAncestorPlaceholderCount(const std::string &syncRoot, const std::
 
     std::string root;
     std::string filePath;
-    (void)NormalizeToMntView(syncRoot, path, root, filePath);
+    NormalizeToMntView(syncRoot, path, root, filePath);
     std::string curPath = GetParentPath(filePath);
     int32_t lastError = E_OK;
     while (IsSameOrUnderPath(root, curPath)) {
@@ -604,7 +623,7 @@ int32_t EnsureAncestorPlaceholderState(const std::string &syncRoot, const std::s
 
     std::string root;
     std::string filePath;
-    (void)NormalizeToMntView(syncRoot, path, root, filePath);
+    NormalizeToMntView(syncRoot, path, root, filePath);
     std::string curPath = GetParentPath(filePath);
     int32_t lastError = E_OK;
     while (IsSameOrUnderPath(root, curPath)) {
