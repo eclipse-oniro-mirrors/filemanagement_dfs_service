@@ -1602,6 +1602,7 @@ HWTEST_F(CloudSyncServiceTest, OnStopTest001, TestSize.Level1)
         servicePtr_->screenStatusListener_ = nullptr;
         servicePtr_->userStatusListener_ = nullptr;
         servicePtr_->OnStop();
+        EXPECT_TRUE(servicePtr_->isStopping_.load());
         EXPECT_EQ(servicePtr_->batteryStatusListener_, nullptr);
         EXPECT_EQ(servicePtr_->screenStatusListener_, nullptr);
         EXPECT_EQ(servicePtr_->userStatusListener_, nullptr);
@@ -1626,9 +1627,10 @@ HWTEST_F(CloudSyncServiceTest, OnStopTest002, TestSize.Level1)
         servicePtr_->screenStatusListener_ = make_shared<ScreenStatusListener>(nullptr);
         servicePtr_->userStatusListener_ = make_shared<UserStatusListener>(nullptr);
         servicePtr_->OnStop();
-        EXPECT_EQ(servicePtr_->batteryStatusListener_, nullptr);
-        EXPECT_EQ(servicePtr_->screenStatusListener_, nullptr);
-        EXPECT_EQ(servicePtr_->userStatusListener_, nullptr);
+        EXPECT_TRUE(servicePtr_->isStopping_.load());
+        EXPECT_NE(servicePtr_->batteryStatusListener_, nullptr);
+        EXPECT_NE(servicePtr_->screenStatusListener_, nullptr);
+        EXPECT_NE(servicePtr_->userStatusListener_, nullptr);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "OnStopTest002 FAILED";
@@ -1650,9 +1652,10 @@ HWTEST_F(CloudSyncServiceTest, OnStopTest003, TestSize.Level1)
         servicePtr_->screenStatusListener_ = make_shared<ScreenStatusListener>(nullptr);
         servicePtr_->userStatusListener_ = make_shared<UserStatusListener>(nullptr);
         servicePtr_->OnStop();
+        EXPECT_TRUE(servicePtr_->isStopping_.load());
         EXPECT_EQ(servicePtr_->batteryStatusListener_, nullptr);
-        EXPECT_EQ(servicePtr_->screenStatusListener_, nullptr);
-        EXPECT_EQ(servicePtr_->userStatusListener_, nullptr);
+        EXPECT_NE(servicePtr_->screenStatusListener_, nullptr);
+        EXPECT_NE(servicePtr_->userStatusListener_, nullptr);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "OnStopTest003 FAILED";
@@ -1674,9 +1677,10 @@ HWTEST_F(CloudSyncServiceTest, OnStopTest004, TestSize.Level1)
         servicePtr_->screenStatusListener_ = nullptr;
         servicePtr_->userStatusListener_ = make_shared<UserStatusListener>(nullptr);
         servicePtr_->OnStop();
-        EXPECT_EQ(servicePtr_->batteryStatusListener_, nullptr);
+        EXPECT_TRUE(servicePtr_->isStopping_.load());
+        EXPECT_NE(servicePtr_->batteryStatusListener_, nullptr);
         EXPECT_EQ(servicePtr_->screenStatusListener_, nullptr);
-        EXPECT_EQ(servicePtr_->userStatusListener_, nullptr);
+        EXPECT_NE(servicePtr_->userStatusListener_, nullptr);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "OnStopTest004 FAILED";
@@ -1698,8 +1702,9 @@ HWTEST_F(CloudSyncServiceTest, OnStopTest005, TestSize.Level1)
         servicePtr_->screenStatusListener_ = make_shared<ScreenStatusListener>(nullptr);
         servicePtr_->userStatusListener_ = nullptr;
         servicePtr_->OnStop();
-        EXPECT_EQ(servicePtr_->batteryStatusListener_, nullptr);
-        EXPECT_EQ(servicePtr_->screenStatusListener_, nullptr);
+        EXPECT_TRUE(servicePtr_->isStopping_.load());
+        EXPECT_NE(servicePtr_->batteryStatusListener_, nullptr);
+        EXPECT_NE(servicePtr_->screenStatusListener_, nullptr);
         EXPECT_EQ(servicePtr_->userStatusListener_, nullptr);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -1722,7 +1727,8 @@ HWTEST_F(CloudSyncServiceTest, OnStopTest006, TestSize.Level1)
         servicePtr_->screenStatusListener_ = nullptr;
         servicePtr_->userStatusListener_ = nullptr;
         servicePtr_->OnStop();
-        EXPECT_EQ(servicePtr_->batteryStatusListener_, nullptr);
+        EXPECT_TRUE(servicePtr_->isStopping_.load());
+        EXPECT_NE(servicePtr_->batteryStatusListener_, nullptr);
         EXPECT_EQ(servicePtr_->screenStatusListener_, nullptr);
         EXPECT_EQ(servicePtr_->userStatusListener_, nullptr);
     } catch (...) {
@@ -1746,8 +1752,9 @@ HWTEST_F(CloudSyncServiceTest, OnStopTest007, TestSize.Level1)
         servicePtr_->screenStatusListener_ = make_shared<ScreenStatusListener>(nullptr);
         servicePtr_->userStatusListener_ = nullptr;
         servicePtr_->OnStop();
+        EXPECT_TRUE(servicePtr_->isStopping_.load());
         EXPECT_EQ(servicePtr_->batteryStatusListener_, nullptr);
-        EXPECT_EQ(servicePtr_->screenStatusListener_, nullptr);
+        EXPECT_NE(servicePtr_->screenStatusListener_, nullptr);
         EXPECT_EQ(servicePtr_->userStatusListener_, nullptr);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -1770,9 +1777,10 @@ HWTEST_F(CloudSyncServiceTest, OnStopTest008, TestSize.Level1)
         servicePtr_->screenStatusListener_ = nullptr;
         servicePtr_->userStatusListener_ = make_shared<UserStatusListener>(nullptr);
         servicePtr_->OnStop();
+        EXPECT_TRUE(servicePtr_->isStopping_.load());
         EXPECT_EQ(servicePtr_->batteryStatusListener_, nullptr);
         EXPECT_EQ(servicePtr_->screenStatusListener_, nullptr);
-        EXPECT_EQ(servicePtr_->userStatusListener_, nullptr);
+        EXPECT_NE(servicePtr_->userStatusListener_, nullptr);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "OnStopTest008 FAILED";
