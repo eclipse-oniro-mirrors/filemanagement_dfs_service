@@ -2055,4 +2055,121 @@ HWTEST_F(FileCopyManagerTest, FileCopyManager_TestCopy_0015, TestSize.Level0)
     ForceRemoveDirectory(tmpPath.c_str());
     GTEST_LOG_(INFO) << "FileCopyManager_TestCopy_0015 End";
 }
+
+/**
+ * @tc.name: FileCopyManager_ExecCopy_SymlinkEscape_0001
+ * @tc.desc: ExecCopy rejects srcPath containing symlink component (PathGuard realpath anchor).
+ * @tc.type: SECURITY
+ * @tc.require: I7TDJK
+ */
+HWTEST_F(FileCopyManagerTest, FileCopyManager_ExecCopy_SymlinkEscape_0001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "FileCopyManager_ExecCopy_SymlinkEscape_0001 Start";
+    string baseDir = "/data/local/tmp/symlink_escape_0001";
+    string realDir = baseDir + "/real";
+    string outsideDir = baseDir + "/outside";
+    string linkDir = baseDir + "/link";
+    ForceRemoveDirectory(baseDir.c_str());
+    Storage::DistributedFile::FileCopyManager::GetInstance().MakeDir(realDir.c_str());
+    Storage::DistributedFile::FileCopyManager::GetInstance().MakeDir(outsideDir.c_str());
+    symlink(outsideDir.c_str(), linkDir.c_str());
+
+    auto infos = std::make_shared<FileInfos>();
+    infos->srcUriIsFile = false;
+    infos->srcPath = linkDir;
+    infos->destPath = realDir;
+    infos->srcUri = "file://docs/storage/media/100/local/files/Docs/link";
+    infos->localListener = std::make_shared<FileCopyLocalListener>("", false, nullptr);
+    auto ret = Storage::DistributedFile::FileCopyManager::GetInstance().ExecCopy(infos);
+    EXPECT_EQ(ret, EINVAL);
+
+    ForceRemoveDirectory(baseDir.c_str());
+    GTEST_LOG_(INFO) << "FileCopyManager_ExecCopy_SymlinkEscape_0001 End";
+}
+
+/**
+ * @tc.name: FileCopyManager_CopyFile_DynamicSymlink_0001
+ * @tc.desc: CopyFile rejects destPath with dynamically created symlink at final component.
+ * @tc.type: SECURITY
+ * @tc.require: I7TDJK
+ */
+HWTEST_F(FileCopyManagerTest, FileCopyManager_CopyFile_DynamicSymlink_0001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "FileCopyManager_CopyFile_DynamicSymlink_0001 Start";
+    string baseDir = "/data/local/tmp/dyn_symlink_0001";
+    string safeDir = baseDir + "/safe";
+    string outsideDir = baseDir + "/outside";
+    string victimFile = outsideDir + "/victim.txt";
+    string targetFile = safeDir + "/target.txt";
+    ForceRemoveDirectory(baseDir.c_str());
+    ForceCreateDirectory(safeDir.c_str());
+    ForceCreateDirectory(outsideDir.c_str());
+    { std::ofstream vf(victimFile); vf << "VICTIM"; }
+    { std::ofstream sf(safeDir + "/src.txt"); sf << "SRC"; }
+    /* dest 被动态替换为软链指向沙箱外 */
+    symlink(victimFile.c_str(), targetFile.c_str());
+
+    auto infos = std::make_shared<FileInfos>();
+    infos->srcUriIsFile = true;
+    infos->srcPath = safeDir + "/src.txt";
+    infos->destPath = targetFile;
+    infos->srcUri = "file://docs/storage/media/100/local/files/Docs/victim.txt";
+    infos->localListener = std::make_shared<FileCopyLocalListener>("", false, nullptr);
+    auto ret = Storage::DistributedFile::FileCopyManager::GetInstance().ExecCopy(infos);
+    EXPECT_NE(ret, E_OK);
+    /* victim 文件未被覆写 */
+    std::ifstream vf(victimFile);
+    string content;
+    std::getline(vf, content);
+    EXPECT_EQ(content, "VICTIM");
+
+    ForceRemoveDirectory(baseDir.c_str());
+    GTEST_LOG_(INFO) << "FileCopyManager_CopyFile_DynamicSymlink_0001 End";
+}
+
+/**
+ * @tc.name: FileCopyManager_CopySubDir_Traversal_0001
+ * @tc.desc: CopySubDir rejects destPath with path traversal component.
+ * @tc.type: SECURITY
+ * @tc.require: I7TDJK
+ */
+HWTEST_F(FileCopyManagerTest, FileCopyManager_CopySubDir_Traversal_0001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "FileCopyManager_CopySubDir_Traversal_0001 Start";
+    auto infos = std::make_shared<FileInfos>();
+    infos->srcUriIsFile = false;
+    infos->srcPath = "/data/local/tmp/traversal_src";
+    infos->destPath = "/data/local/tmp/../../../etc";
+    infos->localListener = std::make_shared<FileCopyLocalListener>("", false, nullptr);
+    unordered_set<ino_t> visited;
+    auto ret = Storage::DistributedFile::FileCopyManager::GetInstance().CopySubDir(
+        infos->srcPath, infos->destPath, infos, visited, 0);
+    EXPECT_EQ(ret, EINVAL);
+    GTEST_LOG_(INFO) << "FileCopyManager_CopySubDir_Traversal_0001 End";
+}
+
+/**
+ * @tc.name: FileCopyManager_ExecCopy_TraversalSrc_0001
+ * @tc.desc: ExecCopy rejects srcPath containing lexical traversal.
+ * @tc.type: SECURITY
+ * @tc.require: I7TDJK
+ */
+HWTEST_F(FileCopyManagerTest, FileCopyManager_ExecCopy_TraversalSrc_0001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "FileCopyManager_ExecCopy_TraversalSrc_0001 Start";
+    string dstPath = "/data/local/tmp/traversal_dst";
+    Storage::DistributedFile::FileCopyManager::GetInstance().MakeDir(dstPath.c_str());
+    { std::ofstream f(dstPath + "/1.txt"); f << "src"; }
+
+    auto infos = std::make_shared<FileInfos>();
+    infos->srcUriIsFile = false;
+    infos->srcPath = "/data/local/tmp/../../etc/passwd";
+    infos->destPath = dstPath;
+    infos->localListener = std::make_shared<FileCopyLocalListener>("", false, nullptr);
+    auto ret = Storage::DistributedFile::FileCopyManager::GetInstance().ExecCopy(infos);
+    EXPECT_EQ(ret, EINVAL);
+
+    ForceRemoveDirectory(dstPath.c_str());
+    GTEST_LOG_(INFO) << "FileCopyManager_ExecCopy_TraversalSrc_0001 End";
+}
 }
