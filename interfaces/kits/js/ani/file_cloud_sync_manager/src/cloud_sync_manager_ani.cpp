@@ -578,21 +578,22 @@ ani_ref CloudSyncManagerAni::GetDowngradeDownloadTaskState(ani_env *env, ani_cla
     return result;
 }
 
-ani_int CloudSyncManagerAni::TriggerCloudCheck(ani_env *env, ani_class clazz, ani_int userId, ani_string bundleName)
+void CloudSyncManagerAni::TriggerCloudCheck(ani_env *env, ani_class clazz, ani_int userId, ani_string bundleName)
 {
     std::string bundleNameStr;
     ani_status ret = ANIUtils::AniString2String(env, bundleName, bundleNameStr);
     if (ret != ANI_OK) {
         LOGE("cloud sync manager trigger cloud check get bundle name failed, ret = %{public}d", ret);
-        return static_cast<ani_int>(E_PERMISSION);
+        ErrorHandler::Throw(env, E_PERMISSION);
+        return;
     }
 
     auto data = CloudSyncManagerCore::DoTriggerCloudCheck(static_cast<int32_t>(userId), bundleNameStr);
     if (!data.IsSuccess()) {
         const auto &err = data.GetError();
         LOGE("cloud sync manager trigger cloud check failed, ret = %{public}d", err.GetErrNo());
-        return static_cast<ani_int>(err.GetErrNo());
+        ErrorHandler::Throw(env, err);
+        return;
     }
-    return static_cast<ani_int>(E_OK);
 }
 } // namespace OHOS::FileManagement::CloudSync

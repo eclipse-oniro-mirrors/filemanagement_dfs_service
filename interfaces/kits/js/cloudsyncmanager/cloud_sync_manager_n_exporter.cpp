@@ -593,20 +593,19 @@ napi_value TriggerCloudCheck(napi_env env, napi_callback_info info)
     }
     string bundleNameStr(bundleName.get());
 
-    auto result = std::make_shared<int32_t>(E_OK);
-    auto cbExec = [userId, bundleNameStr, result]() -> NError {
-        *result = CloudSyncManager::GetInstance().TriggerCloudCheck(userId, bundleNameStr);
-        if (*result != E_OK) {
-            LOGE("Trigger cloud check failed! ret = %{public}d", *result);
+    auto cbExec = [userId, bundleNameStr]() -> NError {
+        int32_t result = CloudSyncManager::GetInstance().TriggerCloudCheck(userId, bundleNameStr);
+        if (result != E_OK) {
+            LOGE("Trigger cloud check failed! ret = %{public}d", result);
+            return NError(Convert2JsErrNum(result));
         }
         return NError(ERRNO_NOERR);
     };
-
-    auto cbComplete = [result](napi_env env, NError err) -> NVal {
+    auto cbComplete = [](napi_env env, NError err) -> NVal {
         if (err) {
             return { env, err.GetNapiErr(env) };
         }
-        return NVal::CreateInt32(env, Convert2JsErrNum(*result));
+        return { NVal::CreateUndefined(env) };
     };
 
     std::string procedureName = "TriggerCloudCheck";
@@ -656,11 +655,6 @@ napi_value OffCheckTrigger(napi_env env, napi_callback_info info)
     }
 
     std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
-    if (g_checkTriggerCallbackInfo.callbackId.empty()) {
-        LOGI("check trigger callback not exist");
-        return NVal::CreateUndefined(env).val_;
-    }
-
     int32_t ret = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(g_checkTriggerCallbackInfo);
     if (ret != E_OK) {
         LOGE("OffCheckTrigger unregister failed, ret: %{public}d", ret);

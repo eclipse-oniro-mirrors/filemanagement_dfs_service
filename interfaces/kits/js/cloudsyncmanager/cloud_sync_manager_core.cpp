@@ -190,11 +190,6 @@ FsResult<void> CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback()
 {
     LOGI("UnRegisterCheckTriggerCallback entrance");
     std::lock_guard<std::mutex> lock(g_checkTriggerCallbackMutex);
-    if (g_checkTriggerCallbackInfo.callbackId.empty()) {
-        LOGI("check trigger callback not exist");
-        return FsResult<void>::Success();
-    }
-
     int32_t result = CloudSyncManager::GetInstance().UnRegisterCheckTriggerCallback(g_checkTriggerCallbackInfo);
     if (result != E_OK) {
         LOGE("UnRegisterCheckTriggerCallback failed. ret = %{public}d", result);

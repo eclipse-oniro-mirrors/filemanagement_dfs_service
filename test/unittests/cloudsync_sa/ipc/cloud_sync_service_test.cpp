@@ -4401,7 +4401,7 @@ HWTEST_F(CloudSyncServiceTest, TriggerCloudCheckTest003, TestSize.Level1)
 
 /**
  * @tc.name: TriggerCloudCheckTest004
- * @tc.desc: Verify TriggerCloudCheck returns E_PERMISSION_DENIED when caller user id mismatches.
+ * @tc.desc: Verify TriggerCloudCheck returns E_INVAL_ARG when caller user id mismatches.
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -4415,7 +4415,7 @@ HWTEST_F(CloudSyncServiceTest, TriggerCloudCheckTest004, TestSize.Level1)
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, GetUserId()).WillOnce(Return(200));
         int32_t ret = servicePtr_->TriggerCloudCheck(100, bundleName);
-        EXPECT_EQ(ret, E_PERMISSION_DENIED);
+        EXPECT_EQ(ret, E_INVAL_ARG);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "TriggerCloudCheckTest004 failed";
@@ -4476,8 +4476,8 @@ HWTEST_F(CloudSyncServiceTest, TriggerCloudCheckTest006, TestSize.Level1)
 
 /**
  * @tc.name: TriggerCloudCheckTest007
- * @tc.desc: Verify TriggerCloudCheck maps the root caller user id 0 to the main user id, so that the
- *           request of the main user is accepted.
+ * @tc.desc: Verify TriggerCloudCheck returns E_SERVICE_INNER_ERROR when the caller user id cannot be
+ *           obtained.
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -4491,7 +4491,7 @@ HWTEST_F(CloudSyncServiceTest, TriggerCloudCheckTest007, TestSize.Level1)
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, GetUserId()).WillOnce(Return(0));
         int32_t ret = servicePtr_->TriggerCloudCheck(100, bundleName);
-        EXPECT_EQ(ret, E_OK);
+        EXPECT_EQ(ret, E_SERVICE_INNER_ERROR);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "TriggerCloudCheckTest007 failed";
@@ -4596,6 +4596,31 @@ HWTEST_F(CloudSyncServiceTest, TriggerCloudCheckTest011, TestSize.Level1)
         GTEST_LOG_(INFO) << "TriggerCloudCheckTest011 failed";
     }
     GTEST_LOG_(INFO) << "TriggerCloudCheckTest011 end";
+}
+
+/**
+ * @tc.name: TriggerCloudCheckTest012
+ * @tc.desc: Verify TriggerCloudCheck returns E_SERVICE_INNER_ERROR when the caller user id is below
+ *           MIN_USER_ID.
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(CloudSyncServiceTest, TriggerCloudCheckTest012, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "TriggerCloudCheckTest012 start";
+    try {
+        EXPECT_NE(servicePtr_, nullptr);
+        const std::string bundleName = "com.ohos.photos";
+        EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
+        EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
+        EXPECT_CALL(*dfsuAccessToken_, GetUserId()).WillOnce(Return(50));
+        int32_t ret = servicePtr_->TriggerCloudCheck(100, bundleName);
+        EXPECT_EQ(ret, E_SERVICE_INNER_ERROR);
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "TriggerCloudCheckTest012 failed";
+    }
+    GTEST_LOG_(INFO) << "TriggerCloudCheckTest012 end";
 }
 
 /**

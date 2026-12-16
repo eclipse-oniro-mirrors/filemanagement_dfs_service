@@ -521,12 +521,13 @@ int32_t CloudSyncService::TriggerCloudCheck(int32_t userId, const string &bundle
     }
 
     auto callerUserId = DfsuAccessTokenHelper::GetUserId();
-    if (callerUserId == 0) {
-        callerUserId = TEST_MAIN_USR_ID;
+    if (callerUserId < MIN_USER_ID) {
+        LOGE("get caller user id failed, callerUserId: %{public}d, userId: %{public}d", callerUserId, userId);
+        return E_SERVICE_INNER_ERROR;
     }
     if (callerUserId != userId) {
-        LOGE("caller user id mismatch");
-        return E_PERMISSION_DENIED;
+        LOGE("caller user id mismatch, callerUserId: %{public}d, userId: %{public}d", callerUserId, userId);
+        return E_INVAL_ARG;
     }
 
     if (dataSyncManager_ == nullptr) {

@@ -214,10 +214,6 @@ int32_t CloudSyncManagerImpl::RegisterCheckTriggerCallback(const CheckTriggerCal
 int32_t CloudSyncManagerImpl::UnRegisterCheckTriggerCallback(const CheckTriggerCallbackInfo &callbackInfo)
 {
     LOGI("Start UnRegisterCheckTriggerCallback");
-    if (callbackInfo.callbackId.empty()) {
-        LOGE("callbackId is null");
-        return E_INVAL_ARG;
-    }
 
     auto cloudSyncServiceProxy = ServiceProxy::GetInstance("UnRegisterCheckTriggerCallback");
     if (!cloudSyncServiceProxy) {
