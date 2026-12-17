@@ -402,6 +402,18 @@ int32_t CloudSyncManagerImpl::StopFileSync(const std::string &bundleName, bool f
     return CloudSyncServiceProxy->StopFileSyncInner(bundleName, forceFlag);
 }
 
+int32_t CloudSyncManagerImpl::TryStopSync(const std::string &bundleName)
+{
+    auto CloudSyncServiceProxy = ServiceProxy::GetInstanceWithoutLoad("TryStopSync");
+    if (!CloudSyncServiceProxy) {
+        return E_OK;
+    }
+    SetDeathRecipient(CloudSyncServiceProxy->AsObject());
+    int32_t ret = CloudSyncServiceProxy->TryStopSyncInner(bundleName);
+    LOGD("TryStopSyncInner ret: %{public}d", ret);
+    return E_OK;
+}
+
 int32_t CloudSyncManagerImpl::ResetCursor(const std::string &bundleName)
 {
     auto CloudSyncServiceProxy = ServiceProxy::GetInstance("ResetCursor001");

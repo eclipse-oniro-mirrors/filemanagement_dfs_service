@@ -107,4 +107,5 @@ interface OHOS.FileManagement.CloudSync.ICloudSyncService
     void RegisterCheckTriggerCallbackInner([in] IRemoteObject remoteObject, [in] String callbackId,
                                            [in] String bundleName);
     void UnRegisterCheckTriggerCallbackInner([in] String callbackId, [in] String bundleName);
+    void TryStopSyncInner([in] String bundleName);
 }

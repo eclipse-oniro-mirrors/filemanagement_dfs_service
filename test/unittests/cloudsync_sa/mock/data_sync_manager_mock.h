@@ -31,6 +31,9 @@ public:
     MOCK_METHOD(int32_t, TriggerStopSync,
                 (const std::string &bundleName, const int32_t userId, bool forceFlag, SyncTriggerType triggerType),
                 (override));
+    MOCK_METHOD(int32_t, TryStopSync,
+                (const std::string &bundleName, const int32_t userId, bool forceFlag, SyncTriggerType triggerType),
+                (override));
     MOCK_METHOD(int32_t, StopSyncSynced,
                 (const std::string &bundleName, const int32_t userId, bool forceFlag, SyncTriggerType triggerType),
                 (override));

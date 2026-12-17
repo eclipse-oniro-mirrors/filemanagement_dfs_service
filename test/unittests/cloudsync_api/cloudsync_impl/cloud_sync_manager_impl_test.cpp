@@ -714,6 +714,48 @@ HWTEST_F(CloudSyncManagerImplTest, StopFileSyncTest002, TestSize.Level1)
 }
 
 /*
+ * @tc.name: TryStopSyncTest001
+ * @tc.desc: Verify TryStopSync always returns E_OK even when the inner stop fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(CloudSyncManagerImplTest, TryStopSyncTest001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "TryStopSyncTest001 Start";
+    try {
+        string bundleName = "com.ohos.photos";
+        EXPECT_CALL(*proxy_, GetInstanceWithoutLoad(_)).WillOnce(Return(serviceProxy_));
+        EXPECT_CALL(*serviceProxy_, TryStopSyncInner(_)).WillOnce(Return(E_PERMISSION_DENIED));
+        EXPECT_CALL(*serviceProxy_, AsObject()).WillRepeatedly(Return(nullptr));
+        int res = CloudSyncManagerImpl::GetInstance().TryStopSync(bundleName);
+        EXPECT_EQ(res, E_OK);
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "TryStopSyncTest001 FAILED";
+    }
+    GTEST_LOG_(INFO) << "TryStopSyncTest001 End";
+}
+
+/*
+ * @tc.name: TryStopSyncTest002
+ * @tc.desc: Verify TryStopSync returns E_OK when the service is not available.
+ * @tc.type: FUNC
+ */
+HWTEST_F(CloudSyncManagerImplTest, TryStopSyncTest002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "TryStopSyncTest002 Start";
+    try {
+        string bundleName = "com.ohos.photos";
+        EXPECT_CALL(*proxy_, GetInstanceWithoutLoad(_)).WillOnce(Return(nullptr));
+        int res = CloudSyncManagerImpl::GetInstance().TryStopSync(bundleName);
+        EXPECT_EQ(res, E_OK);
+    } catch (...) {
+        EXPECT_TRUE(false);
+        GTEST_LOG_(INFO) << "TryStopSyncTest002 FAILED";
+    }
+    GTEST_LOG_(INFO) << "TryStopSyncTest002 End";
+}
+
+/*
  * @tc.name: ChangeAppSwitchTest
  * @tc.desc: Verify the ChangeAppSwitch function.
  * @tc.type: FUNC

@@ -214,6 +214,11 @@ int32_t CloudSyncServiceProxy::StopFileSyncInner(const std::string &bundleName, 
     return E_OK;
 }
 
+int32_t CloudSyncServiceProxy::TryStopSyncInner(const std::string &bundleName)
+{
+    return E_OK;
+}
+
 int32_t CloudSyncServiceProxy::ResetCursor(bool flag, const std::string &bundleName)
 {
     return E_OK;
