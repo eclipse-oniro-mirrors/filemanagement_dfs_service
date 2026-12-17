@@ -140,6 +140,10 @@ void DiskMonitor::HandleEvents(int32_t mountFd, char eventsBuf[], size_t dataLen
 {
     for (struct fanotify_event_metadata *metaData = reinterpret_cast<struct fanotify_event_metadata *>(eventsBuf);
          FAN_EVENT_OK(metaData, dataLen); metaData = FAN_EVENT_NEXT(metaData, dataLen)) {
+        // Resolving a directory open can trigger another FAN_OPEN on the same directory.
+        if (metaData->mask == (FAN_OPEN | FAN_ONDIR)) {
+            continue;
+        }
         struct fanotify_event_info_fid *fID = reinterpret_cast<struct fanotify_event_info_fid *>(metaData + 1);
         struct file_handle *fileHandle = reinterpret_cast<struct file_handle *>(fID->handle);
         if (fileHandle == nullptr) {
