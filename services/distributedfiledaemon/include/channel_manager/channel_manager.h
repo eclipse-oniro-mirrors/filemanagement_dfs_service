@@ -75,6 +75,7 @@ private:
 
     void HandleRemoteBytes(const std::string &jsonStr, int32_t socketId);
     void DoSendBytesAsync(const ControlCmd &request, const std::string &networkId);
+    std::string ResolvePeerNetworkId(int32_t socketId);
 
 private:
     std::mutex initMutex_;

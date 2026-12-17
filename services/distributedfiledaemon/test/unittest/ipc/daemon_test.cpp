@@ -2127,6 +2127,79 @@ HWTEST_F(DaemonTest, DaemonTest_PushAsset_003, TestSize.Level1)
 }
 
 /**
+ * @tc.name: DaemonTest_PushAsset_AggregateUriCap_0100
+ * @tc.desc: verify PushAsset rejects when aggregate uris_.size() exceeds MAX_PUSH_ASSET_URI_COUNT,
+ *           simulating multiple assetKey calls merged by DistributedDataService.
+ *           Each single setAsset ≤50 URIs but aggregate > cap → rejected at daemon admission.
+ * @tc.type: FUNC
+ * @tc.require: I7TDJK
+ */
+HWTEST_F(DaemonTest, DaemonTest_PushAsset_AggregateUriCap_0100, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonTest_PushAsset_AggregateUriCap_0100 begin";
+    ASSERT_NE(daemon_, nullptr);
+    daemon_->StartEventHandler();
+    int32_t userId = 100;
+    sptr<AssetObj> assetObj(new (std::nothrow) AssetObj());
+    ASSERT_TRUE(assetObj != nullptr) << "assetObj assert failed!";
+    assetObj->dstNetworkId_ = "test";
+    assetObj->srcBundleName_ = "com.example.app";
+    assetObj->dstBundleName_ = "com.example.app";
+    assetObj->sessionId_ = "sessionAgg";
+    /* 构造聚合超限场景：每个 URI 形态合法，但总量超过 MAX_PUSH_ASSET_URI_COUNT。
+     * 模拟调用方通过多个 assetKey 各提交 ≤50 URI 后由数据服务合并出超大 assetObj。 */
+    const std::string validUri = "file://com.example.app/data/storage/el2/distributedfiles/docs/1.txt";
+    for (size_t i = 0; i <= Daemon::MAX_PUSH_ASSET_URI_COUNT; i++) {
+        assetObj->uris_.push_back(validUri);
+    }
+    sptr<IAssetSendCallback> assetSendCallback = new (std::nothrow) IAssetSendCallbackMock();
+    ASSERT_TRUE(assetSendCallback != nullptr) << "assetSendCallback assert failed!";
+    /* 超限应在 CheckPushAssetParamValid 阶段拒绝，返回 E_ILLEGAL_URI（PushAsset 的统一拒绝码），
+     * 不进入 PreparePushAsset 入队、不创建压缩任务 */
+    EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_ILLEGAL_URI);
+    EXPECT_EQ(AssetCallbackManager::GetInstance().sendCallbackMap_.find("com.example.appsessionAgg"),
+              AssetCallbackManager::GetInstance().sendCallbackMap_.end());
+    GTEST_LOG_(INFO) << "DaemonTest_PushAsset_AggregateUriCap_0100 end";
+}
+
+/**
+ * @tc.name: DaemonTest_PushAsset_AggregateUriCap_0200
+ * @tc.desc: verify PushAsset accepts when uris_.size() equals MAX_PUSH_ASSET_URI_COUNT (boundary).
+ * @tc.type: FUNC
+ * @tc.require: I7TDJK
+ */
+HWTEST_F(DaemonTest, DaemonTest_PushAsset_AggregateUriCap_0200, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonTest_PushAsset_AggregateUriCap_0200 begin";
+    ASSERT_NE(daemon_, nullptr);
+    daemon_->StartEventHandler();
+    int32_t userId = 100;
+    sptr<AssetObj> assetObj(new (std::nothrow) AssetObj());
+    ASSERT_TRUE(assetObj != nullptr) << "assetObj assert failed!";
+    assetObj->dstNetworkId_ = "test";
+    DevslDispatcher::devslMap_.clear();
+    DevslDispatcher::devslMap_.insert(make_pair("test", static_cast<int32_t>(SecurityLabel::S4)));
+    assetObj->srcBundleName_ = "com.example.app";
+    assetObj->dstBundleName_ = "com.example.app";
+    assetObj->sessionId_ = "sessionBoundary";
+    const std::string validUri = "file://com.example.app/data/storage/el2/distributedfiles/docs/1.txt";
+    for (size_t i = 0; i < Daemon::MAX_PUSH_ASSET_URI_COUNT; i++) {
+        assetObj->uris_.push_back(validUri);
+    }
+    sptr<IAssetSendCallback> assetSendCallback = new (std::nothrow) IAssetSendCallbackMock();
+    ASSERT_TRUE(assetSendCallback != nullptr) << "assetSendCallback assert failed!";
+    g_getPhysicalPath = E_OK;
+    g_checkValidPath = true;
+    g_isFolder = false;
+    EXPECT_CALL(*softBusHandlerAssetMock_, AssetBind(_, _, _)).WillOnce(Return(E_OK));
+    EXPECT_CALL(*softBusHandlerAssetMock_, AssetSendFile(_, _, _)).WillRepeatedly(Return(E_OK));
+    EXPECT_EQ(daemon_->PushAsset(userId, assetObj, assetSendCallback), E_OK);
+    sleep(1);
+    AssetCallbackManager::GetInstance().RemoveSendCallback(assetObj->srcBundleName_ + assetObj->sessionId_);
+    GTEST_LOG_(INFO) << "DaemonTest_PushAsset_AggregateUriCap_0200 end";
+}
+
+/**
  * @tc.name: DaemonTest_RegisterAssetCallback_001
  * @tc.desc: verify RegisterAssetCallback.
  * @tc.type: FUNC

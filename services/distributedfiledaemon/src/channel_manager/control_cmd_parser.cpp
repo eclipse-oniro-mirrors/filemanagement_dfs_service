@@ -120,8 +120,9 @@ bool ControlCmdParser::CheckAllowConnect(const ControlCmd &inCmd, ControlCmd &ou
 {
     outCmd.msgType = ControlCmdType::CMD_MSG_RESPONSE;
     outCmd.msgId = inCmd.msgId;
-    outCmd.msgBody = IsLocalItDevice() || (SystemNotifier::GetInstance().GetNotificationMapSize() > 0 &&
-                                           !SystemNotifier::GetInstance().IsNetworkIdConnected(inCmd.networkId))
+    outCmd.msgBody = IsLocalItDevice() ||
+                     (SystemNotifier::GetInstance().HasOtherConnectedPeer(inCmd.networkId) &&
+                      !SystemNotifier::GetInstance().IsNetworkIdConnected(inCmd.networkId))
                          ? "true"
                          : "false";
     return true;
@@ -130,6 +131,10 @@ bool ControlCmdParser::CheckAllowConnect(const ControlCmd &inCmd, ControlCmd &ou
 bool ControlCmdParser::PublishNotification(const ControlCmd &inCmd, ControlCmd &outCmd)
 {
     LOGI("publishNotification networkId = %{public}.6s", inCmd.networkId.c_str());
+    if (inCmd.networkId.empty()) {
+        LOGE("PublishNotification rejected: empty networkId");
+        return false;
+    }
     auto ret = SystemNotifier::GetInstance().CreateNotification(inCmd.networkId);
     if (ret != E_OK) {
         LOGE("Failed to publish notification. ret: %{public}d", ret);
@@ -141,6 +146,10 @@ bool ControlCmdParser::PublishNotification(const ControlCmd &inCmd, ControlCmd &
 bool ControlCmdParser::CancelNotification(const ControlCmd &inCmd, ControlCmd &outCmd)
 {
     LOGI("cancelNotification networkId = %{public}.6s", inCmd.networkId.c_str());
+    if (inCmd.networkId.empty()) {
+        LOGE("CancelNotification rejected: empty networkId");
+        return false;
+    }
     auto ret = SystemNotifier::GetInstance().DestroyNotifyByNetworkId(inCmd.networkId);
     if (ret != E_OK) {
         LOGE("Failed to cancel notification. ret: %{public}d", ret);

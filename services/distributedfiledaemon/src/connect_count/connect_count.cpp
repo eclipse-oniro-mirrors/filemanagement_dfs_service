@@ -100,6 +100,23 @@ void ConnectCount::RemoveConnect(uint32_t callingTokenId, const std::string &net
     }
 }
 
+void ConnectCount::RemoveConnectByNetworkId(const std::string &networkId)
+{
+    std::lock_guard lock(connectMutex_);
+    for (auto iter = connectList_.begin(); iter != connectList_.end();) {
+        if ((*iter)->networkId != networkId) {
+            iter++;
+            continue;
+        }
+        if ((*iter)->listener != nullptr) {
+            (*iter)->listener->OnStatus(networkId, ON_STATUS_OFFLINE, "", 0);
+            LOGI("RemoveConnectByNetworkId notify offline, networkId: %{public}s, callingTokenId: %{public}u",
+                 Utils::GetAnonyString(networkId).c_str(), (*iter)->callingTokenId);
+        }
+        iter = connectList_.erase(iter);
+    }
+}
+
 std::vector<std::string> ConnectCount::GetNetworkIds(uint32_t callingTokenId)
 {
     std::lock_guard lock(connectMutex_);

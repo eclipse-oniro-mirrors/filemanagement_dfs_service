@@ -124,16 +124,34 @@ int32_t DaemonExecute::HandleAssetBind(int32_t userId, const sptr<AssetObj> &ass
     return E_OK;
 }
 
+bool DaemonExecute::RejectIfUriCountInvalid(const sptr<AssetObj> &assetObj)
+{
+    if (assetObj != nullptr && !assetObj->uris_.empty() &&
+        assetObj->uris_.size() <= Daemon::MAX_PUSH_ASSET_URI_COUNT) {
+        return false;
+    }
+    LOGE("PushAssetInner reject: uri count out of range, %{public}zu",
+         assetObj == nullptr ? 0 : assetObj->uris_.size());
+    if (assetObj != nullptr) {
+        auto taskId = assetObj->srcBundleName_ + assetObj->sessionId_;
+        AssetCallbackManager::GetInstance().NotifyAssetSendResult(taskId, assetObj, FileManagement::E_INVAL_PARAM);
+        AssetCallbackManager::GetInstance().RemoveSendCallback(taskId);
+    }
+    RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
+    return true;
+}
+
 void DaemonExecute::PushAssetInner(int32_t userId, const sptr<AssetObj> &assetObj)
 {
+    if (RejectIfUriCountInvalid(assetObj)) {
+        return;
+    }
     int32_t socketId;
     if (HandleAssetBind(userId, assetObj, socketId) != E_OK) {
         return;
     }
-
     auto fileList = GetFileList(assetObj->uris_, userId, assetObj->srcBundleName_);
     if (fileList.empty()) {
-        LOGE("get fileList is empty.");
         HandlePushAssetFail(socketId, assetObj);
         RadarParaInfo info = {"PushAssetInner", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,
             DEFAULT_PKGNAME, assetObj->dstNetworkId_, DEFAULT_ERR, "fileList is empty"};
@@ -141,22 +159,18 @@ void DaemonExecute::PushAssetInner(int32_t userId, const sptr<AssetObj> &assetOb
         RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
         return;
     }
-
     if (!DevslDispatcher::CompareDevslWithLocal(assetObj->dstNetworkId_, fileList)) {
-        LOGE("remote device cannot read this files");
         HandlePushAssetFail(socketId, assetObj);
         RadarParaInfo info = {"PushAssetInner", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,
             DEFAULT_PKGNAME, assetObj->dstNetworkId_, DEFAULT_ERR, "device cannot read this files"};
         RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
         RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
-        return ;
+        return;
     }
-
     std::string sendFileName;
     bool isSingleFile;
     auto ret = HandleZip(fileList, assetObj, sendFileName, isSingleFile);
     if (ret != E_OK) {
-        LOGE("zip files fail. socketId is %{public}d", socketId);
         HandlePushAssetFail(socketId, assetObj);
         SoftBusHandlerAsset::GetInstance().RemoveFile(sendFileName, !isSingleFile);
         RadarParaInfo info = {"PushAssetInner", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,
@@ -165,10 +179,8 @@ void DaemonExecute::PushAssetInner(int32_t userId, const sptr<AssetObj> &assetOb
         RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
         return;
     }
-
     ret = SoftBusHandlerAsset::GetInstance().AssetSendFile(socketId, sendFileName, isSingleFile);
     if (ret != E_OK) {
-        LOGE("ExecutePushAsset send file fail, ret %{public}d", ret);
         HandlePushAssetFail(socketId, assetObj);
         SoftBusHandlerAsset::GetInstance().RemoveFile(sendFileName, !isSingleFile);
         RadarParaInfo info = {"PushAssetInner", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,

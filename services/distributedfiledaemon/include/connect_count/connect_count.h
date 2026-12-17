@@ -59,6 +59,7 @@ public:
     std::vector<std::string> RemoveConnect(uint32_t callingTokenId);
     void RemoveConnect(const std::string &networkId);
     void RemoveConnect(uint32_t callingTokenId, const std::string &networkId);
+    void RemoveConnectByNetworkId(const std::string &networkId);
     std::vector<std::string> GetNetworkIds(uint32_t callingTokenId);
     void NotifyRemoteReverseObj(const std::string &networkId, int32_t status);
     int32_t FindCallingTokenIdForListerner(const sptr<IRemoteObject> &listener, uint32_t &callingTokenId);
