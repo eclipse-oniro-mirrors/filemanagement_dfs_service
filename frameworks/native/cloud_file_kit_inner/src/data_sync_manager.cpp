@@ -41,7 +41,8 @@ int32_t DataSyncManager::TriggerStopSync(const std::string &bundleName,
     return E_OK;
 }
 
-int32_t DataSyncManager::TryStopSync(const std::string &bundleName, const int32_t userId)
+int32_t DataSyncManager::TryStopSync(const std::string &bundleName, const int32_t userId,
+                                     SyncTriggerType triggerType)
 {
     return E_OK;
 }

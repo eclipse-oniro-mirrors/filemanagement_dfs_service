@@ -841,7 +841,7 @@ int32_t CloudSyncService::StopFileSyncInner(const string &bundleName, bool force
 
 int32_t CloudSyncService::TryStopSyncInner(const string &bundleName)
 {
-    LOGI("Begin TryStopSyncInner");
+    LOGI("Begin TryStopSyncInner, bundleName: %{public}s", bundleName.c_str());
     RETURN_ON_ERR(CheckPermissions(PERM_CLOUD_SYNC, true));
 
     string targetBundleName = bundleName;
@@ -852,6 +852,8 @@ int32_t CloudSyncService::TryStopSyncInner(const string &bundleName)
         return ret;
     }
     auto callerUserId = DfsuAccessTokenHelper::GetUserId();
+    LOGI("TryStopSyncInner try stop sync, targetBundleName: %{public}s, callerBundleName: %{public}s, "
+         "callerUserId: %{public}d", targetBundleName.c_str(), callerBundleName.c_str(), callerUserId);
     ret = dataSyncManager_->TryStopSync(targetBundleName, callerUserId);
     LOGI("End TryStopSyncInner, ret: %{public}d", ret);
     return ret;
@@ -1148,25 +1150,26 @@ static bool NeedStopBeforeStart(const std::string &extraData)
 {
     auto extraDataJson = nlohmann::json::parse(extraData, nullptr, false);
     if (extraDataJson.is_discarded() || !extraDataJson.contains("data") || !extraDataJson["data"].is_string()) {
-        LOGE("parse extraData failed");
+        LOGI("NeedStopBeforeStart parse extraData failed, skip stop before start");
         return false;
     }
 
     auto dataJson = nlohmann::json::parse(extraDataJson["data"].get<std::string>(), nullptr, false);
     if (dataJson.is_discarded() || !dataJson.contains("databaseScopes") ||
         !dataJson["databaseScopes"].is_string()) {
-        LOGE("parse databaseScopes failed");
+        LOGI("NeedStopBeforeStart parse databaseScopes failed, skip stop before start");
         return false;
     }
 
     auto scopesJson = nlohmann::json::parse(dataJson["databaseScopes"].get<std::string>(), nullptr, false);
     if (scopesJson.is_discarded() || !scopesJson.is_array()) {
-        LOGD("parse databaseScopes array failed");
+        LOGI("NeedStopBeforeStart parse databaseScopes array failed, skip stop before start");
         return false;
     }
 
     for (const auto &scope : scopesJson) {
-        if (scope.is_string() && scope == "private") {
+        if (scope.is_string() && (scope == "private" || scope == "shared")) {
+            LOGI("NeedStopBeforeStart hit shared scope, need stop sync before start");
             return true;
         }
     }
@@ -1205,7 +1208,7 @@ int32_t CloudSyncService::NotifyEventChange(int32_t userId, const std::string &e
         }
         if (needTryStopSync) {
             LOGI("needTryStopSync is true, try stop sync before start");
-            dataSyncManager_->TryStopSync(appBundleName, userId);
+            dataSyncManager_->TryStopSync(appBundleName, userId, SyncTriggerType::CLOUD_TRIGGER);
         }
         dataSyncManager_->TriggerStartSync(appBundleName, userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
                                            prepareTraceId);

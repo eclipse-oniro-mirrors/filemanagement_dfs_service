@@ -90,7 +90,7 @@ public:
                  SyncTriggerType triggerType, std::string prepareTraceId,
                  const std::string &triggerBundleName), (override));
     MOCK_METHOD(int32_t, TryStopSync,
-                (const std::string &bundleName, const int32_t userId), (override));
+                (const std::string &bundleName, const int32_t userId, SyncTriggerType triggerType), (override));
 };
 
 class CloudSyncServiceTest : public testing::Test {
@@ -3842,7 +3842,7 @@ void CloudSyncServiceTest::VerifyNotifyEventCursorReset(const std::string &extra
     EXPECT_CALL(*dataSyncManager, ResetCursor(SHARED_ALBUM_BUNDLE_NAME, userId, true))
         .Times(resetCursor ? 1 : 0).InSequence(sequence);
     EXPECT_CALL(*dataSyncManager,
-        TryStopSync("com.ohos.photos", userId))
+        TryStopSync("com.ohos.photos", userId, SyncTriggerType::CLOUD_TRIGGER))
         .Times(resetCursor ? 1 : 0).InSequence(sequence);
     EXPECT_CALL(*dataSyncManager,
         TriggerStartSync("com.ohos.photos", userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
@@ -3880,7 +3880,7 @@ void CloudSyncServiceTest::VerifyNotifyEventTryStop(const std::string &extraData
             SetArgReferee<RESOLVE_EVENT_TRACE_ID_ARG_INDEX>("traceId"), Return(E_OK)));
     Sequence sequence;
     EXPECT_CALL(*dataSyncManager,
-        TryStopSync("com.ohos.photos", userId))
+        TryStopSync("com.ohos.photos", userId, SyncTriggerType::CLOUD_TRIGGER))
         .Times(tryStop ? 1 : 0).InSequence(sequence);
     EXPECT_CALL(*dataSyncManager,
         TriggerStartSync("com.ohos.photos", userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
@@ -3987,7 +3987,7 @@ HWTEST_F(CloudSyncServiceTest, NotifyEventChangeTest009, TestSize.Level1)
 
 /**
  * @tc.name: NotifyEventChangeTest010
- * @tc.desc: Verify try-stop yield is controlled by databaseScopes containing private.
+ * @tc.desc: Verify try-stop yield is controlled by databaseScopes containing private or shared.
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -3996,8 +3996,8 @@ HWTEST_F(CloudSyncServiceTest, NotifyEventChangeTest010, TestSize.Level1)
     GTEST_LOG_(INFO) << "NotifyEventChangeTest010 start";
     const std::vector<std::pair<std::string, bool>> testCases = {
         {R"({"data":"{\"databaseScopes\":\"[\\\"private\\\"]\"}"})", true},
-        {R"({"data":"{\"databaseScopes\":\"[\\\"private\\\",\\\"shared\\\"]\"}"})", true},
-        {R"({"data":"{\"databaseScopes\":\"[\\\"shared\\\"]\"}"})", false},
+        {R"({"data":"{\"databaseScopes\":\"[\\\"shared\\\"]\"}"})", true},
+        {R"({"data":"{\"databaseScopes\":\"[\\\"other\\\"]\"}"})", false},
         {R"({"data":"{}"})", false},
     };
     for (const auto &[extraData, tryStop] : testCases) {
