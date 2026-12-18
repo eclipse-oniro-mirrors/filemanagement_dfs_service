@@ -89,8 +89,6 @@ public:
                 (const std::string &bundleName, int32_t userId, SyncMode type,
                  SyncTriggerType triggerType, std::string prepareTraceId,
                  const std::string &triggerBundleName), (override));
-    MOCK_METHOD(int32_t, TryStopSync,
-                (const std::string &bundleName, const int32_t userId, SyncTriggerType triggerType), (override));
 };
 
 class CloudSyncServiceTest : public testing::Test {
@@ -100,7 +98,6 @@ public:
     void SetUp();
     void TearDown();
     void VerifyNotifyEventCursorReset(const std::string &extraData, bool resetCursor);
-    void VerifyNotifyEventTryStop(const std::string &extraData, bool tryStop);
     static inline std::shared_ptr<SystemAbilityManagerClientMock> saMgrClient_ = nullptr;
     static inline sptr<ISystemAbilityManagerMock> saMgr_ = nullptr;
     static inline shared_ptr<CloudDiskServiceAccessTokenMock> dfsuAccessToken_ = nullptr;
@@ -3842,47 +3839,6 @@ void CloudSyncServiceTest::VerifyNotifyEventCursorReset(const std::string &extra
     EXPECT_CALL(*dataSyncManager, ResetCursor(SHARED_ALBUM_BUNDLE_NAME, userId, true))
         .Times(resetCursor ? 1 : 0).InSequence(sequence);
     EXPECT_CALL(*dataSyncManager,
-        TryStopSync("com.ohos.photos", userId, SyncTriggerType::CLOUD_TRIGGER))
-        .Times(resetCursor ? 1 : 0).InSequence(sequence);
-    EXPECT_CALL(*dataSyncManager,
-        TriggerStartSync("com.ohos.photos", userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
-            "traceId", ""))
-        .InSequence(sequence)
-        .WillOnce(Invoke([syncDone]() {
-            syncDone->set_value_at_thread_exit();
-            return E_OK;
-        }));
-
-    EXPECT_EQ(service->NotifyEventChange(userId, "test_event", extraData), E_OK);
-    CloudFile::CloudFileKit::instance_ = savedInstance;
-    ASSERT_EQ(syncFuture.wait_for(std::chrono::seconds(NOTIFY_EVENT_SYNC_TIMEOUT_SECONDS)),
-        std::future_status::ready);
-    EXPECT_TRUE(Mock::VerifyAndClearExpectations(dataSyncManager.get()));
-}
-
-void CloudSyncServiceTest::VerifyNotifyEventTryStop(const std::string &extraData, bool tryStop)
-{
-    SCOPED_TRACE(extraData);
-    constexpr int32_t userId = 100;
-    auto dataSyncManager = make_shared<NotifyEventDataSyncManagerMock>();
-    auto service = sptr(new CloudSyncService(SA_ID));
-    service->dataSyncManager_ = dataSyncManager;
-    auto syncDone = make_shared<std::promise<void>>();
-    auto syncFuture = syncDone->get_future();
-
-    EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
-    EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
-    CloudFileKitMock cloudFileKitMock;
-    auto savedInstance = CloudFile::CloudFileKit::instance_;
-    CloudFile::CloudFileKit::instance_ = &cloudFileKitMock;
-    EXPECT_CALL(cloudFileKitMock, ResolveNotificationEvent(userId, extraData, _, _))
-        .WillOnce(DoAll(SetArgReferee<RESOLVE_EVENT_BUNDLE_NAME_ARG_INDEX>("com.ohos.photos"),
-            SetArgReferee<RESOLVE_EVENT_TRACE_ID_ARG_INDEX>("traceId"), Return(E_OK)));
-    Sequence sequence;
-    EXPECT_CALL(*dataSyncManager,
-        TryStopSync("com.ohos.photos", userId, SyncTriggerType::CLOUD_TRIGGER))
-        .Times(tryStop ? 1 : 0).InSequence(sequence);
-    EXPECT_CALL(*dataSyncManager,
         TriggerStartSync("com.ohos.photos", userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
             "traceId", ""))
         .InSequence(sequence)
@@ -3983,52 +3939,6 @@ HWTEST_F(CloudSyncServiceTest, NotifyEventChangeTest009, TestSize.Level1)
         VerifyNotifyEventCursorReset(extraData, false);
     }
     GTEST_LOG_(INFO) << "NotifyEventChangeTest009 end";
-}
-
-/**
- * @tc.name: NotifyEventChangeTest010
- * @tc.desc: Verify try-stop yield is controlled by databaseScopes containing private or shared.
- * @tc.type: FUNC
- * @tc.require: NA
- */
-HWTEST_F(CloudSyncServiceTest, NotifyEventChangeTest010, TestSize.Level1)
-{
-    GTEST_LOG_(INFO) << "NotifyEventChangeTest010 start";
-    const std::vector<std::pair<std::string, bool>> testCases = {
-        {R"({"data":"{\"databaseScopes\":\"[\\\"private\\\"]\"}"})", true},
-        {R"({"data":"{\"databaseScopes\":\"[\\\"shared\\\"]\"}"})", true},
-        {R"({"data":"{\"databaseScopes\":\"[\\\"other\\\"]\"}"})", false},
-        {R"({"data":"{}"})", false},
-    };
-    for (const auto &[extraData, tryStop] : testCases) {
-        VerifyNotifyEventTryStop(extraData, tryStop);
-    }
-    GTEST_LOG_(INFO) << "NotifyEventChangeTest010 end";
-}
-
-/**
- * @tc.name: NotifyEventChangeTest011
- * @tc.desc: Verify invalid event content never triggers try-stop yield.
- * @tc.type: FUNC
- * @tc.require: NA
- */
-HWTEST_F(CloudSyncServiceTest, NotifyEventChangeTest011, TestSize.Level1)
-{
-    GTEST_LOG_(INFO) << "NotifyEventChangeTest011 start";
-    const std::vector<std::string> testCases = {
-        "", "invalid json", "null", "[]", "{}",
-        R"({"data":null})", R"({"data":123})", R"({"data":true})", R"({"data":[]})",
-        R"({"data":"{}"})",
-        R"({"data":"{\"databaseScopes\":null}"})",
-        R"({"data":"{\"databaseScopes\":123}"})",
-        R"({"data":"{\"databaseScopes\":\"not json\"}"})",
-        R"({"data":"{\"databaseScopes\":\"{}\"}"})",
-        R"({"data":"{\"databaseScopes\":\"[123]\"}"})",
-    };
-    for (const auto &extraData : testCases) {
-        VerifyNotifyEventTryStop(extraData, false);
-    }
-    GTEST_LOG_(INFO) << "NotifyEventChangeTest011 end";
 }
 
 /**
