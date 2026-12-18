@@ -164,8 +164,11 @@ napi_value FileSyncNapi::Start(napi_env env, napi_callback_info info)
     auto cbExec = [bundleName]() -> NError {
         int32_t ret = CloudSyncManager::GetInstance().StartFileSync(bundleName);
         if (ret != E_OK) {
-            LOGE("Start Sync error, result: %{public}d", ret);
+            LOGE("Start Sync error, result: %{public}d, errorCode: %{public}d", ret, Convert2JsErrNum(ret));
             MetricsError("CoreFileKit.cloudSync.Dyn.FileSync.start.Err", ret);
+            if (errMessageTable_.find(ret) != errMessageTable_.end()) {
+                return NError(Convert2JsErrNum(ret), Convert2JsErrMsg(ret));
+            }
             return NError(Convert2JsErrNum(ret));
         }
         return NError(ERRNO_NOERR);
