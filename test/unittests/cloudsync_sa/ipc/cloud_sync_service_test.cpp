@@ -90,8 +90,7 @@ public:
                  SyncTriggerType triggerType, std::string prepareTraceId,
                  const std::string &triggerBundleName), (override));
     MOCK_METHOD(int32_t, TryStopSync,
-                (const std::string &bundleName, const int32_t userId, bool forceFlag,
-                 SyncTriggerType triggerType), (override));
+                (const std::string &bundleName, const int32_t userId), (override));
 };
 
 class CloudSyncServiceTest : public testing::Test {
@@ -3843,7 +3842,7 @@ void CloudSyncServiceTest::VerifyNotifyEventCursorReset(const std::string &extra
     EXPECT_CALL(*dataSyncManager, ResetCursor(SHARED_ALBUM_BUNDLE_NAME, userId, true))
         .Times(resetCursor ? 1 : 0).InSequence(sequence);
     EXPECT_CALL(*dataSyncManager,
-        TryStopSync("com.ohos.photos", userId, false, SyncTriggerType::CLOUD_TRIGGER))
+        TryStopSync("com.ohos.photos", userId))
         .Times(resetCursor ? 1 : 0).InSequence(sequence);
     EXPECT_CALL(*dataSyncManager,
         TriggerStartSync("com.ohos.photos", userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
@@ -3881,7 +3880,7 @@ void CloudSyncServiceTest::VerifyNotifyEventTryStop(const std::string &extraData
             SetArgReferee<RESOLVE_EVENT_TRACE_ID_ARG_INDEX>("traceId"), Return(E_OK)));
     Sequence sequence;
     EXPECT_CALL(*dataSyncManager,
-        TryStopSync("com.ohos.photos", userId, false, SyncTriggerType::CLOUD_TRIGGER))
+        TryStopSync("com.ohos.photos", userId))
         .Times(tryStop ? 1 : 0).InSequence(sequence);
     EXPECT_CALL(*dataSyncManager,
         TriggerStartSync("com.ohos.photos", userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,

@@ -15,17 +15,10 @@
 
 #include "cloud_sync_manager_impl.h"
 
-#include "dfs_error.h"
-
 namespace OHOS::FileManagement::CloudSync {
 using namespace std;
 CloudSyncManager &CloudSyncManager::GetInstance()
 {
     return CloudSyncManagerImpl::GetInstance();
-}
-
-int32_t CloudSyncManager::TryStopSync(const std::string &bundleName)
-{
-    return E_OK;
 }
 } // namespace OHOS::FileManagement::CloudSync

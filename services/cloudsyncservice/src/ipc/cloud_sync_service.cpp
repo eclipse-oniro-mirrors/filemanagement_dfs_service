@@ -852,7 +852,7 @@ int32_t CloudSyncService::TryStopSyncInner(const string &bundleName)
         return ret;
     }
     auto callerUserId = DfsuAccessTokenHelper::GetUserId();
-    ret = dataSyncManager_->TryStopSync(targetBundleName, callerUserId, false, SyncTriggerType::APP_TRIGGER);
+    ret = dataSyncManager_->TryStopSync(targetBundleName, callerUserId);
     LOGI("End TryStopSyncInner, ret: %{public}d", ret);
     return ret;
 }
@@ -1205,7 +1205,7 @@ int32_t CloudSyncService::NotifyEventChange(int32_t userId, const std::string &e
         }
         if (needTryStopSync) {
             LOGI("needTryStopSync is true, try stop sync before start");
-            dataSyncManager_->TryStopSync(appBundleName, userId, false, SyncTriggerType::CLOUD_TRIGGER);
+            dataSyncManager_->TryStopSync(appBundleName, userId);
         }
         dataSyncManager_->TriggerStartSync(appBundleName, userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
                                            prepareTraceId);

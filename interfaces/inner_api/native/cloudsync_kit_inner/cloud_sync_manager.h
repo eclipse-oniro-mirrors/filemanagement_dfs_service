@@ -94,7 +94,7 @@ public:
      * @param bundleName 应用包名
      * @return int32_t 同步返回执行结果
      */
-    virtual int32_t TryStopSync(const std::string &bundleName = "");
+    virtual int32_t TryStopSync(const std::string &bundleName = "") = 0;
     /**
      * @brief 清理水位
      *

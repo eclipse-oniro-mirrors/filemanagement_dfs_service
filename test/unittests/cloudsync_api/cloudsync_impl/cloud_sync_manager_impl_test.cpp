@@ -715,7 +715,7 @@ HWTEST_F(CloudSyncManagerImplTest, StopFileSyncTest002, TestSize.Level1)
 
 /*
  * @tc.name: TryStopSyncTest001
- * @tc.desc: Verify TryStopSync always returns E_OK even when the inner stop fails.
+ * @tc.desc: Verify TryStopSync returns the inner result when service exists.
  * @tc.type: FUNC
  */
 HWTEST_F(CloudSyncManagerImplTest, TryStopSyncTest001, TestSize.Level1)
@@ -727,7 +727,7 @@ HWTEST_F(CloudSyncManagerImplTest, TryStopSyncTest001, TestSize.Level1)
         EXPECT_CALL(*serviceProxy_, TryStopSyncInner(_)).WillOnce(Return(E_PERMISSION_DENIED));
         EXPECT_CALL(*serviceProxy_, AsObject()).WillRepeatedly(Return(nullptr));
         int res = CloudSyncManagerImpl::GetInstance().TryStopSync(bundleName);
-        EXPECT_EQ(res, E_OK);
+        EXPECT_EQ(res, E_PERMISSION_DENIED);
     } catch (...) {
         EXPECT_TRUE(false);
         GTEST_LOG_(INFO) << "TryStopSyncTest001 FAILED";

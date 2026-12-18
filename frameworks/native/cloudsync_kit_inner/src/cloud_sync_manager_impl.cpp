@@ -409,9 +409,7 @@ int32_t CloudSyncManagerImpl::TryStopSync(const std::string &bundleName)
         return E_OK;
     }
     SetDeathRecipient(CloudSyncServiceProxy->AsObject());
-    int32_t ret = CloudSyncServiceProxy->TryStopSyncInner(bundleName);
-    LOGD("TryStopSyncInner ret: %{public}d", ret);
-    return E_OK;
+    return CloudSyncServiceProxy->TryStopSyncInner(bundleName);
 }
 
 int32_t CloudSyncManagerImpl::ResetCursor(const std::string &bundleName)
