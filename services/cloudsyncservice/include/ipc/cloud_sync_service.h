@@ -189,6 +189,7 @@ private:
     std::shared_ptr<ScreenStatusListener> screenStatusListener_;
     std::shared_ptr<NetworkSignalStrengthListener> networkSignalStrengthListener_;
     std::shared_ptr<FileTransferManager> fileTransferManager_;
+    std::atomic<bool> isStopping_{false};
     sptr<SvcDeathRecipient> deathRecipient_;
     static inline std::map<std::string, sptr<OHOS::IRemoteObject>> remoteObjectMap_;
 };
