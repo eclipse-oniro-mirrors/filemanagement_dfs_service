@@ -3807,12 +3807,56 @@ HWTEST_F(CloudDiskServiceStaticTest, SystemAccessorPermission_002, TestSize.Leve
 HWTEST_F(CloudDiskServiceStaticTest, SystemAccessorId_001, TestSize.Level2)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    AddPlaceholderSyncFolder();
     CloudDiskService service;
     EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(PERM_CLOUD_DISK_SERVICE))
         .Times(3).WillRepeatedly(Return(true));
     EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).Times(3).WillRepeatedly(Return(true));
     EXPECT_CALL(*dfsuAccessToken_, GetUserId()).Times(0);
     EXPECT_EQ(service.StartHydrationByPathInner("/path", 0, 2, 0), E_INVALID_ARG);
+    EXPECT_EQ(service.RegisterProgressCallbackInner(0, nullptr), E_INVALID_ARG);
+    EXPECT_EQ(service.UnregisterProgressCallbackInner(0), E_INVALID_ARG);
+#endif
+}
+
+/**
+ * @tc.name: SystemAccessorSyncFolder_001
+ * @tc.desc: Reject system-accessor methods when no sync folder is registered in memory.
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(CloudDiskServiceStaticTest, SystemAccessorSyncFolder_001, TestSize.Level2)
+{
+#ifdef SUPPORT_CLOUD_DISK_SERVICE
+    CloudDiskService service;
+    EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(PERM_CLOUD_DISK_SERVICE))
+        .Times(4).WillRepeatedly(Return(true));
+    EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).Times(4).WillRepeatedly(Return(true));
+    EXPECT_EQ(service.StartHydrationByPathInner("/path", 0, 2, 11), E_SYNC_FOLDER_NOT_REGISTERED);
+    EXPECT_EQ(service.DehydrateFileByPathInner("/path"), E_SYNC_FOLDER_NOT_REGISTERED);
+    EXPECT_EQ(service.RegisterProgressCallbackInner(11, nullptr), E_SYNC_FOLDER_NOT_REGISTERED);
+    EXPECT_EQ(service.UnregisterProgressCallbackInner(11), E_SYNC_FOLDER_NOT_REGISTERED);
+#endif
+}
+
+/**
+ * @tc.name: SystemAccessorSyncFolder_002
+ * @tc.desc: System-accessor methods continue past the sync folder check when a folder is registered.
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(CloudDiskServiceStaticTest, SystemAccessorSyncFolder_002, TestSize.Level2)
+{
+#ifdef SUPPORT_CLOUD_DISK_SERVICE
+    AddPlaceholderSyncFolder();
+    CloudDiskService service;
+    EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(PERM_CLOUD_DISK_SERVICE))
+        .Times(4).WillRepeatedly(Return(true));
+    EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).Times(4).WillRepeatedly(Return(true));
+    EXPECT_CALL(*dfsuAccessToken_, GetUserId()).Times(0);
+    // Each call reaches its own argument validation, so the sync folder check must have passed.
+    EXPECT_EQ(service.StartHydrationByPathInner("/path", 0, 2, 0), E_INVALID_ARG);
+    EXPECT_EQ(service.DehydrateFileByPathInner("/path"), E_INVALID_ARG);
     EXPECT_EQ(service.RegisterProgressCallbackInner(0, nullptr), E_INVALID_ARG);
     EXPECT_EQ(service.UnregisterProgressCallbackInner(0), E_INVALID_ARG);
 #endif
@@ -3827,6 +3871,7 @@ HWTEST_F(CloudDiskServiceStaticTest, SystemAccessorId_001, TestSize.Level2)
 HWTEST_F(CloudDiskServiceStaticTest, SystemAccessorPath_001, TestSize.Level2)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    AddPlaceholderSyncFolder();
     CloudDiskService service;
     EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(PERM_CLOUD_DISK_SERVICE)).WillRepeatedly(Return(true));
     EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillRepeatedly(Return(true));

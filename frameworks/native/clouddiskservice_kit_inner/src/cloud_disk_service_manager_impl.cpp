@@ -20,9 +20,6 @@
 #include "cloud_disk_service_callback_client.h"
 #include "cloud_disk_service_callback_table_client.h"
 #include "cloud_disk_service_error.h"
-#ifdef SUPPORT_CLOUD_DISK_SERVICE
-#include "cloud_disk_sync_folder_manager.h"
-#endif
 #include "cloud_file_utils.h"
 #include "iservice_registry.h"
 #include "service_proxy.h"
@@ -32,22 +29,6 @@
 
 namespace OHOS::FileManagement::CloudDiskService {
 using namespace std;
-#ifdef SUPPORT_CLOUD_DISK_SERVICE
-static int32_t CheckSyncFolderRegistered()
-{
-    std::vector<FileManagement::SyncFolderExt> syncFolders;
-    int32_t ret = FileManagement::CloudDiskSyncFolderManager::GetInstance().GetAllSyncFoldersForSa(syncFolders);
-    if (ret != E_OK) {
-        LOGE("Check sync folder failed: query returned %{public}d", ret);
-        return E_SYNC_FOLDER_NOT_REGISTERED;
-    }
-    if (syncFolders.empty()) {
-        LOGW("Check sync folder failed: no sync folder registered");
-        return E_SYNC_FOLDER_NOT_REGISTERED;
-    }
-    return E_OK;
-}
-#endif
 
 CloudDiskServiceManagerImpl &CloudDiskServiceManagerImpl::GetInstance()
 {
@@ -603,17 +584,13 @@ int32_t CloudDiskServiceManagerImpl::StartHydrationByPath(
     LOGI("StartHydrationByPath begin, accessorId:%{private}llu",
          static_cast<unsigned long long>(accessorId));
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
-    int32_t ret = CheckSyncFolderRegistered();
-    if (ret != E_OK) {
-        return ret;
-    }
     auto proxy = ServiceProxy::GetInstance();
     if (proxy == nullptr) {
         LOGE("Start hydration for accessor failed: proxy is null");
         return E_IPC_FAILED;
     }
     SetDeathRecipient(proxy->AsObject());
-    ret = proxy->StartHydrationByPathInner(path, callbackType, priority, accessorId);
+    int32_t ret = proxy->StartHydrationByPathInner(path, callbackType, priority, accessorId);
     LOGI("StartHydrationByPath completed, ret:%{public}d", ret);
     return ret;
 #else
@@ -625,17 +602,13 @@ int32_t CloudDiskServiceManagerImpl::DehydrateFileByPath(const std::string &path
 {
     LOGI("DehydrateFileByPath begin, path:%{private}s", path.c_str());
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
-    int32_t ret = CheckSyncFolderRegistered();
-    if (ret != E_OK) {
-        return ret;
-    }
     auto proxy = ServiceProxy::GetInstance();
     if (proxy == nullptr) {
         LOGE("DehydrateFileByPath failed: proxy is null, ret:%{public}d", static_cast<int32_t>(E_IPC_FAILED));
         return E_IPC_FAILED;
     }
     SetDeathRecipient(proxy->AsObject());
-    ret = proxy->DehydrateFileByPathInner(path);
+    int32_t ret = proxy->DehydrateFileByPathInner(path);
     LOGI("DehydrateFileByPath completed, ret:%{public}d", ret);
     return ret;
 #else
@@ -653,10 +626,6 @@ int32_t CloudDiskServiceManagerImpl::RegisterProgressCallback(
         LOGE("Register accessor progress failed: callback is null");
         return E_INVALID_ARG;
     }
-    int32_t ret = CheckSyncFolderRegistered();
-    if (ret != E_OK) {
-        return ret;
-    }
     std::lock_guard<std::mutex> lock(progressMutex_);
     auto proxy = ServiceProxy::GetInstance();
     if (proxy == nullptr) {
@@ -671,7 +640,7 @@ int32_t CloudDiskServiceManagerImpl::RegisterProgressCallback(
         return E_TRY_AGAIN;
     }
     bool added = false;
-    ret = progressClient_->Add(accessorId, callback, added);
+    int32_t ret = progressClient_->Add(accessorId, callback, added);
     if (ret != E_OK) {
         LOGE("Register accessor progress failed: local registration returned %{public}d", ret);
         return ret;
@@ -704,17 +673,12 @@ int32_t CloudDiskServiceManagerImpl::UnregisterProgressCallback(
         LOGW("Unregister accessor progress failed: matching callback is not registered");
         return E_CALLBACK_NOT_REGISTERED;
     }
-    int32_t ret = CheckSyncFolderRegistered();
-    if (ret != E_OK) {
-        LOGE("Unregister accessor progress failed after local removal, ret:%{public}d", ret);
-        return ret;
-    }
     auto proxy = ServiceProxy::GetInstance();
     if (proxy == nullptr) {
         LOGE("Unregister accessor progress failed after local removal: proxy is null");
         return E_IPC_FAILED;
     }
-    ret = proxy->UnregisterProgressCallbackInner(accessorId);
+    int32_t ret = proxy->UnregisterProgressCallbackInner(accessorId);
     LOGI("UnregisterProgressCallback completed, ret:%{public}d", ret);
     return ret;
 #else

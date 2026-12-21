@@ -2268,6 +2268,15 @@ static int32_t CheckSystemAccessorPermission()
     return E_OK;
 }
 
+static int32_t CheckSyncFolderRegistered()
+{
+    if (CloudDiskSyncFolder::GetInstance().GetSyncFolderSize() == 0) {
+        LOGE("No sync folder registered");
+        return E_SYNC_FOLDER_NOT_REGISTERED;
+    }
+    return E_OK;
+}
+
 static int32_t ResolveSystemAccessorUser(int32_t &userId)
 {
     userId = CloudDiskServiceAccessToken::GetUserId();
@@ -2458,6 +2467,10 @@ int32_t CloudDiskService::StartHydrationByPathInner(const std::string &path, int
         LOGE("Accessor hydration permission check failed, ret:%{public}d", ret);
         return ret;
     }
+    ret = CheckSyncFolderRegistered();
+    if (ret != E_OK) {
+        return ret;
+    }
     if (accessorId == 0) {
         LOGE("Accessor hydration rejected: empty accessor ID");
         return E_INVALID_ARG;
@@ -2476,6 +2489,10 @@ int32_t CloudDiskService::DehydrateFileByPathInner(const std::string &path)
     int32_t ret = CheckSystemAccessorPermission();
     if (ret != E_OK) {
         LOGE("Dehydration permission check failed, ret:%{public}d", ret);
+        return ret;
+    }
+    ret = CheckSyncFolderRegistered();
+    if (ret != E_OK) {
         return ret;
     }
     PlaceholderStatePathContext context;
@@ -2502,6 +2519,10 @@ int32_t CloudDiskService::RegisterProgressCallbackInner(uint64_t accessorId, con
         LOGE("Accessor registration permission check failed, ret:%{public}d", ret);
         return ret;
     }
+    ret = CheckSyncFolderRegistered();
+    if (ret != E_OK) {
+        return ret;
+    }
     if (accessorId == 0) {
         LOGE("Accessor registration rejected: empty accessor ID");
         return E_INVALID_ARG;
@@ -2519,6 +2540,10 @@ int32_t CloudDiskService::UnregisterProgressCallbackInner(uint64_t accessorId)
     int32_t ret = CheckSystemAccessorPermission();
     if (ret != E_OK) {
         LOGE("Accessor unregistration permission check failed, ret:%{public}d", ret);
+        return ret;
+    }
+    ret = CheckSyncFolderRegistered();
+    if (ret != E_OK) {
         return ret;
     }
     if (accessorId == 0) {
