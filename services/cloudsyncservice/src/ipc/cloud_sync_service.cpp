@@ -852,6 +852,26 @@ int32_t CloudSyncService::StopFileSyncInner(const string &bundleName, bool force
     return ret;
 }
 
+int32_t CloudSyncService::TryStopSyncInner(const string &bundleName)
+{
+    LOGI("Begin TryStopSyncInner, bundleName: %{public}s", bundleName.c_str());
+    RETURN_ON_ERR(CheckPermissions(PERM_CLOUD_SYNC, true));
+
+    string targetBundleName = bundleName;
+    string callerBundleName = "";
+    int32_t ret = GetTargetBundleName(targetBundleName, callerBundleName);
+    if (ret != E_OK) {
+        LOGE("get bundle name failed: %{public}d", ret);
+        return ret;
+    }
+    auto callerUserId = DfsuAccessTokenHelper::GetUserId();
+    LOGI("TryStopSyncInner try stop sync, targetBundleName: %{public}s, callerBundleName: %{public}s, "
+         "callerUserId: %{public}d", targetBundleName.c_str(), callerBundleName.c_str(), callerUserId);
+    ret = dataSyncManager_->TryStopSync(targetBundleName, callerUserId);
+    LOGI("End TryStopSyncInner, ret: %{public}d", ret);
+    return ret;
+}
+
 int32_t CloudSyncService::ResetCursor(bool flag, const string &bundleName)
 {
     LOGI("Begin ResetCursor");
@@ -1139,6 +1159,36 @@ static bool NeedResetCursor(const std::string &extraData)
     return dataJson["body"]["type"] == "reset_cursor";
 }
 
+static bool NeedStopBeforeStart(const std::string &extraData)
+{
+    auto extraDataJson = nlohmann::json::parse(extraData, nullptr, false);
+    if (extraDataJson.is_discarded() || !extraDataJson.contains("data") || !extraDataJson["data"].is_string()) {
+        LOGI("NeedStopBeforeStart parse extraData failed, skip stop before start");
+        return false;
+    }
+
+    auto dataJson = nlohmann::json::parse(extraDataJson["data"].get<std::string>(), nullptr, false);
+    if (dataJson.is_discarded() || !dataJson.contains("databaseScopes") ||
+        !dataJson["databaseScopes"].is_string()) {
+        LOGI("NeedStopBeforeStart parse databaseScopes failed, skip stop before start");
+        return false;
+    }
+
+    auto scopesJson = nlohmann::json::parse(dataJson["databaseScopes"].get<std::string>(), nullptr, false);
+    if (scopesJson.is_discarded() || !scopesJson.is_array()) {
+        LOGI("NeedStopBeforeStart parse databaseScopes array failed, skip stop before start");
+        return false;
+    }
+
+    for (const auto &scope : scopesJson) {
+        if (scope.is_string() && (scope == "private" || scope == "shared")) {
+            LOGI("NeedStopBeforeStart hit shared scope, need stop sync before start");
+            return true;
+        }
+    }
+    return false;
+}
+
 int32_t CloudSyncService::NotifyEventChange(int32_t userId, const std::string &eventId, const std::string &extraData)
 {
     LOGI("Begin NotifyEventChange, eventId: %{public}s, extraData: %{public}s", eventId.c_str(), extraData.c_str());
@@ -1163,10 +1213,15 @@ int32_t CloudSyncService::NotifyEventChange(int32_t userId, const std::string &e
         LOGI("appBundleName is empty, fallback to com.ohos.photos");
         appBundleName = "com.ohos.photos";
     }
-    std::thread([this, appBundleName, userId, prepareTraceId, needResetCursor]() {
+    bool needTryStopSync = NeedStopBeforeStart(extraData) || needResetCursor;
+    std::thread([this, appBundleName, userId, prepareTraceId, needResetCursor, needTryStopSync]() {
         if (needResetCursor) {
             LOGI("reset shared album cursor");
             dataSyncManager_->ResetCursor(SHARED_ALBUM_BUNDLE_NAME, userId, true);
+        }
+        if (needTryStopSync) {
+            LOGI("needTryStopSync is true, try stop sync before start");
+            dataSyncManager_->TryStopSync(appBundleName, userId, SyncTriggerType::CLOUD_TRIGGER);
         }
         dataSyncManager_->TriggerStartSync(appBundleName, userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
                                            prepareTraceId);

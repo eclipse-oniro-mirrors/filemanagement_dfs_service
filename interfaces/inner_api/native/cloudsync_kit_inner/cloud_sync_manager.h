@@ -89,6 +89,13 @@ public:
     virtual int32_t StopSync(const std::string &bundleName = "", bool forceFlag = false) = 0;
     virtual int32_t StopFileSync(const std::string &bundleName = "", bool forceFlag = false) = 0;
     /**
+     * @brief 尽力而为地让当前轮同步温和让出，为共享相册优先同步让路
+     *
+     * @param bundleName 应用包名
+     * @return int32_t 同步返回执行结果
+     */
+    virtual int32_t TryStopSync(const std::string &bundleName = "") = 0;
+    /**
      * @brief 清理水位
      *
      * @return int32_t 同步返回执行结果
