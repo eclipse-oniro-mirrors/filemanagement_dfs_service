@@ -102,6 +102,27 @@ int32_t CloudFileFaultEvent::CloudFileFaultReport(const std::string &funcName,
     return event.faultErrorCode_;
 }
 
+int32_t CloudFileFaultEvent::CloudDiskFaultReport(const std::string &funcName,
+                                                  const int lineNum,
+                                                  const CloudFileFaultInfo &event)
+{
+    if (CloudFaultReportStatus::GetInstance().IsAllowToReport(event.faultType_)) {
+        int32_t ret = CLOUD_SYNC_SYS_EVENT("CLOUD_FILE_ACCESS_FAULT",
+            HiviewDFX::HiSysEvent::EventType::FAULT,
+            "bundle_name", event.bundleName_,
+            "fault_operation", static_cast<uint32_t>(event.faultOperation_),
+            "fault_type", static_cast<uint32_t>(event.faultType_),
+            "fault_error_code", static_cast<uint32_t>(abs(event.faultErrorCode_)),
+            "function_name", funcName + ":" + std::to_string(lineNum),
+            "message", event.message_);
+        if (ret != E_OK) {
+            LOGE("report CLOUD_FILE_ACCESS_FAULT error %{public}d", ret);
+        }
+    }
+    LOGE("%{public}s, ret: %{public}d", event.message_.c_str(), event.faultErrorCode_);
+    return event.faultErrorCode_;
+}
+
 int32_t CloudFileFaultEvent::CloudSyncCacheReport(const std::string &funcName,
                                                   const int lineNum,
                                                   const CloudCacheFaultInfo &event)

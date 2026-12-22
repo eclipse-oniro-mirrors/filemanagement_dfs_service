@@ -94,6 +94,11 @@ ohos_shared_library("cloudfile_kit") {
     "LOG_TAG=\"CLOUD_FILE_KIT\"",
   ]
 
+  if (dfs_service_feature_enable_cloud_disk) {
+    sources += [ "${distributedfile_path}/frameworks/native/cloud_file_kit_inner/src/big_data_statistics/placeholder_statistic.cpp" ]
+    defines += [ "SUPPORT_CLOUD_DISK_SERVICE" ]
+  }
+
   configs += [ ":private_config" ]
   public_configs = [ ":public_config" ]
 
@@ -192,6 +197,11 @@ ohos_shared_library("cloudfile_kit_core") {
     "LOG_TAG=\"CLOUD_FILE_KIT\"",
   ]
 
+  if (dfs_service_feature_enable_cloud_disk) {
+    sources += [ "${distributedfile_path}/frameworks/native/cloud_file_kit_inner/src/big_data_statistics/placeholder_statistic.cpp" ]
+    defines += [ "SUPPORT_CLOUD_DISK_SERVICE" ]
+  }
+
   public_configs = [ ":cloudfile_kit_lite_public_config" ]
 
   external_deps = [
@@ -270,6 +280,11 @@ ohos_static_library("cloudfile_kit_static") {
     "LOG_DOMAIN=0xD004311",
     "LOG_TAG=\"CLOUD_FILE_KIT\"",
   ]
+
+  if (dfs_service_feature_enable_cloud_disk) {
+    sources += [ "${distributedfile_path}/frameworks/native/cloud_file_kit_inner/src/big_data_statistics/placeholder_statistic.cpp" ]
+    defines += [ "SUPPORT_CLOUD_DISK_SERVICE" ]
+  }
 
   configs += [ ":private_config" ]
   public_configs = [ ":public_config" ]
@@ -359,6 +374,11 @@ ohos_static_library("cloudfile_kit_core_static") {
     "LOG_DOMAIN=0xD004311",
     "LOG_TAG=\"CLOUD_FILE_KIT\"",
   ]
+
+  if (dfs_service_feature_enable_cloud_disk) {
+    sources += [ "${distributedfile_path}/frameworks/native/cloud_file_kit_inner/src/big_data_statistics/placeholder_statistic.cpp" ]
+    defines += [ "SUPPORT_CLOUD_DISK_SERVICE" ]
+  }
 
   public_configs = [ ":cloudfile_kit_lite_public_config" ]
 

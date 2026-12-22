@@ -38,6 +38,8 @@
       
       # CloudFileFaultEvent (used by clouddisk_database)
       *OHOS::FileManagement::CloudFile::CloudFileFaultEvent*;
+      *OHOS::FileManagement::CloudFile::CloudDiskPlaceholderStat*;
+      *OHOS::FileManagement::CloudFile::PlaceholderOpStatRecorder*;
       
       # SettingsDataManager (used by clouddisk_database and cloudfiledaemon)
       *OHOS::FileManagement::CloudSync::SettingsDataManager*;

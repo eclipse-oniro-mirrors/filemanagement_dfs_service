@@ -14,6 +14,7 @@
  */
 
 #include "cloud_disk_service.h"
+#include "cloud_file_fault_event.h"
 
 #include <cerrno>
 #include <charconv>
@@ -38,6 +39,7 @@
 #include "cloud_disk_service_syncfolder.h"
 #include "cloud_disk_service_utils.h"
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+#include "common_timer_errors.h"
 #include "cloud_disk_sync_folder_manager.h"
 #endif
 #include "cloud_disk_progress_callback_proxy.h"
@@ -48,6 +50,9 @@
 #include "placeholder_callback_manager.h"
 #include "placeholder_helper.h"
 #include "placeholder_progress_manager.h"
+#ifdef SUPPORT_CLOUD_DISK_SERVICE
+#include "placeholder_statistic.h"
+#endif
 #include "placeholder_task_manager.h"
 #include "system_ability_definition.h"
 #include "unique_fd.h"
@@ -71,6 +76,10 @@ constexpr uint64_t MAX_PLACEHOLDER_LOGICAL_SIZE = static_cast<uint64_t>(std::num
 constexpr const char *CLOUD_DISK_CUSTOM_INFO_XATTR = "user.clouddisk.custominfo";
 constexpr int32_t DEHYDRATE_EXTEND_MAX_ATTEMPTS = 3;
 constexpr int32_t UNLOAD_DELAY_MS = 5000;
+#ifdef SUPPORT_CLOUD_DISK_SERVICE
+constexpr uint32_t STATISTIC_FLUSH_INTERVAL_MS = 60 * 60 * 1000;
+#endif
+
 
 int32_t ConvertTargetErrnoToCloudDiskError(int32_t error)
 {
@@ -439,6 +448,15 @@ int32_t CloudDiskService::Init(const SystemAbilityOnDemandReason &startReason)
         CloudDiskSyncFolder::GetInstance().AddSyncFolder(syncFolderIndex, syncFolderValue);
     }
 
+    statisticTimer_ = std::make_unique<Utils::Timer>("CloudDiskStat");
+    if (statisticTimer_->Setup() != Utils::TIMER_ERR_OK) {
+        LOGE("Setup placeholder statistic timer failed");
+    } else if (statisticTimer_->Register([] {
+        CloudFile::CloudDiskPlaceholderStat::GetInstance().OutputToFile();
+    }, STATISTIC_FLUSH_INTERVAL_MS, false) == Utils::TIMER_ERR_DEAL_FAILED) {
+        LOGE("Register placeholder statistic timer failed");
+    }
+
     PlaceholderTaskManager::GetInstance().StartScheduler();
     PlaceholderTaskManager::GetInstance().CleanOrphanHydrationTempFiles(userId);
     AddSystemAbilityListener(COMMON_EVENT_SERVICE_ID);
@@ -471,10 +489,15 @@ void CloudDiskService::OnStop()
             initTask_ = {};
         }
     }
+    if (statisticTimer_ != nullptr) {
+        statisticTimer_->Shutdown(true);
+        statisticTimer_.reset();
+    }
     PlaceholderCallbackManager::GetInstance().ClearAll();
     PlaceholderTaskManager::GetInstance().StopScheduler();
     PlaceholderProgressManager::GetInstance().Drain();
     PlaceholderProgressManager::GetInstance().Clear();
+    CloudFile::CloudDiskPlaceholderStat::GetInstance().OutputToFile();
 #endif
     LOGI("Stop finished successfully");
 }
@@ -562,7 +585,6 @@ int32_t CloudDiskService::RegisterSyncFolderChangesInner(const std::string &sync
 
     CloudDiskServiceSyncFolder::RegisterSyncFolderChanges(userId, syncFolderIndex);
     CloudDiskServiceCallbackManager::GetInstance().AddCallback(bundleName, callback);
-
     LOGI("End RegisterSyncFolderChangesInner");
     return E_OK;
 #else
@@ -757,7 +779,6 @@ ErrCode CloudDiskService::RegisterSyncFolderChangesWithEventsInner(const std::st
 
     CloudDiskServiceSyncFolder::RegisterSyncFolderChanges(userId, syncFolderIndex);
     CloudDiskServiceCallbackManager::GetInstance().AddCallback(bundleName, callback);
-
     LOGI("End RegisterSyncFolderChangesWithEventsInner");
     return E_OK;
 #else
@@ -1171,6 +1192,7 @@ int32_t CloudDiskService::CreatePlaceholderFileInner(const std::string &syncFold
                                                      const PlaceholderCustomInfo &customInfo)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    CloudFile::PlaceholderOpStatRecorder statRecorder(CloudFile::PlaceholderStatOp::CREATE_PLACEHOLDER, "");
     LOGI("CreatePlaceholderFileInner route=service_entry");
     int32_t ret = ValidateCreatePlaceholderParams(syncFolder, relativePath, info, customInfo);
     if (ret != E_OK) {
@@ -1214,6 +1236,7 @@ int32_t CloudDiskService::CreatePlaceholderFileInner(const std::string &syncFold
         return NormalizeCreatePlaceholderError(ret);
     }
 
+    statRecorder.SetResult(E_OK);
     LOGI("CreatePlaceholderFileInner branch=success");
     return E_OK;
 #else
@@ -1315,6 +1338,8 @@ int32_t CloudDiskService::RegisterSyncFolderInner(
     syncFolderValue.path = registerSyncFolder;
 
     CloudDiskSyncFolder::GetInstance().AddSyncFolder(syncFolderIndex, syncFolderValue);
+    CloudFile::CloudDiskPlaceholderStat::GetInstance().AddSyncRoot(path);
+    CloudFile::CloudDiskPlaceholderStat::GetInstance().RecordBundleName(bundleName);
     LOGI("End RegisterSyncFolderInner, index: %{public}u", syncFolderIndex);
     return E_OK;
 #else
@@ -2034,9 +2059,54 @@ static int32_t ConvertPlaceholderToEmptyFile(const std::string &hmdfsPath,
     return PublishNormalFileState(fd, hmdfsPath, context);
 }
 
+static int32_t ConvertPlaceholderToFile(const std::string &syncFolder, const std::string &relativePath,
+    int32_t userId, const std::string &bundleName)
+{
+    int32_t ret = CheckSyncFolderBundleName(syncFolder, userId, bundleName);
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({bundleName,
+            CloudFile::FaultOperation::CONVERT_PLACEHOLDER_TO_FILE, CloudFile::FaultType::FILE, ret,
+            "CheckSyncFolderBundleName failed: sync folder ownership check failed"});
+    }
+
+    std::string hmdfsPath;
+    ret = GetHmdfsPath(syncFolder, relativePath, userId, hmdfsPath);
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({bundleName,
+            CloudFile::FaultOperation::CONVERT_PLACEHOLDER_TO_FILE, CloudFile::FaultType::FILE, ret,
+            "Resolve hmdfs path failed"});
+    }
+
+    std::string mntSyncFolder;
+    uint32_t syncFolderIndex = 0;
+    ret = GetSyncRootContext(syncFolder, userId, mntSyncFolder, syncFolderIndex);
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({bundleName,
+            CloudFile::FaultOperation::CONVERT_PLACEHOLDER_TO_FILE, CloudFile::FaultType::FILE, ret,
+            "Resolve sync root context failed"});
+    }
+
+    std::lock_guard<std::mutex> lock(GetPlaceholderFileMutex(hmdfsPath));
+    if (PlaceholderTaskManager::GetInstance().HasOutstandingTask(syncFolder, relativePath, syncFolderIndex)) {
+        return CLOUD_DISK_FAULT_REPORT({bundleName,
+            CloudFile::FaultOperation::CONVERT_PLACEHOLDER_TO_FILE, CloudFile::FaultType::FILE,
+            E_HYDRATE_IN_PROGRESS, "Cannot convert placeholder while hydration is in progress"});
+    }
+    ret = ConvertPlaceholderToEmptyFile(hmdfsPath, mntSyncFolder, userId, syncFolderIndex);
+    if (ret != 0) {
+        return CLOUD_DISK_FAULT_REPORT({bundleName,
+            CloudFile::FaultOperation::CONVERT_PLACEHOLDER_TO_FILE, CloudFile::FaultType::FILE, ret,
+            "Convert placeholder to file failed"});
+    }
+
+    return E_OK;
+}
+
 int32_t CloudDiskService::ConvertPlaceholderToFileInner(const std::string &syncFolder, const std::string &relativePath)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    CloudFile::PlaceholderOpStatRecorder statRecorder(
+        CloudFile::PlaceholderStatOp::CONVERT_TO_FILE, "");
     LOGI("Begin ConvertPlaceholderToFileInner");
 
     if (syncFolder.empty() || relativePath.empty()) {
@@ -2055,38 +2125,12 @@ int32_t CloudDiskService::ConvertPlaceholderToFileInner(const std::string &syncF
         return E_TRY_AGAIN;
     }
 
-    // 步骤1：权限校验
-    ret = CheckSyncFolderBundleName(syncFolder, userId, bundleName);
-    if (ret != E_OK) {
-        LOGE("CheckSyncFolderBundleName failed, ret:%{public}d", ret);
-        return ret;
-    }
-
-    // 步骤2：获取hmdfs路径
-    std::string hmdfsPath;
-    ret = GetHmdfsPath(syncFolder, relativePath, userId, hmdfsPath);
+    ret = ConvertPlaceholderToFile(syncFolder, relativePath, userId, bundleName);
     if (ret != E_OK) {
         return ret;
     }
 
-    std::string mntSyncFolder;
-    uint32_t syncFolderIndex = 0;
-    ret = GetSyncRootContext(syncFolder, userId, mntSyncFolder, syncFolderIndex);
-    if (ret != E_OK) {
-        return ret;
-    }
-
-    std::lock_guard<std::mutex> lock(GetPlaceholderFileMutex(hmdfsPath));
-    if (PlaceholderTaskManager::GetInstance().HasOutstandingTask(syncFolder, relativePath, syncFolderIndex)) {
-        LOGW("Convert placeholder rejected: hydration is outstanding");
-        return E_HYDRATE_IN_PROGRESS;
-    }
-    ret = ConvertPlaceholderToEmptyFile(hmdfsPath, mntSyncFolder, userId, syncFolderIndex);
-    if (ret != 0) {
-        LOGE("Convert failed, ret:%{public}d", ret);
-        return ret;
-    }
-
+    statRecorder.SetResult(E_OK);
     LOGI("Convert success");
     return E_OK;
 #else
@@ -2097,6 +2141,8 @@ int32_t CloudDiskService::ConvertPlaceholderToFileInner(const std::string &syncF
 int32_t CloudDiskService::MarkFileAsPlaceholderInner(const std::string &syncFolder, const std::string &relativePath)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    CloudFile::PlaceholderOpStatRecorder statRecorder(
+        CloudFile::PlaceholderStatOp::CONVERT_TO_PLACEHOLDER, "");
     if (syncFolder.empty() || relativePath.empty()) {
         LOGE("MarkFileAsPlaceholderInner invalid parameter");
         return E_INVALID_ARG;
@@ -2104,9 +2150,18 @@ int32_t CloudDiskService::MarkFileAsPlaceholderInner(const std::string &syncFold
     PlaceholderStatePathContext context;
     int32_t ret = ResolvePlaceholderStatePath(syncFolder, relativePath, context);
     if (ret != E_OK) {
-        return ret;
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::MARK_PLACEHOLDER, CloudFile::FaultType::FILE, ret,
+            "Resolve placeholder state path failed"});
     }
-    return ChangePlaceholderStateOnly(context, PlaceholderStateTransition::MARK, relativePath);
+    ret = ChangePlaceholderStateOnly(context, PlaceholderStateTransition::MARK, relativePath);
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::MARK_PLACEHOLDER, CloudFile::FaultType::FILE, ret,
+            "Change placeholder state failed"});
+    }
+    statRecorder.SetResult(ret);
+    return ret;
 #else
     return E_NOT_SUPPORTED;
 #endif
@@ -2115,6 +2170,8 @@ int32_t CloudDiskService::MarkFileAsPlaceholderInner(const std::string &syncFold
 int32_t CloudDiskService::UnmarkPlaceholderFileInner(const std::string &syncFolder, const std::string &relativePath)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    CloudFile::PlaceholderOpStatRecorder statRecorder(
+        CloudFile::PlaceholderStatOp::CONVERT_TO_FILE, "");
     if (syncFolder.empty() || relativePath.empty()) {
         LOGE("UnmarkPlaceholderFileInner invalid parameter");
         return E_INVALID_ARG;
@@ -2122,9 +2179,18 @@ int32_t CloudDiskService::UnmarkPlaceholderFileInner(const std::string &syncFold
     PlaceholderStatePathContext context;
     int32_t ret = ResolvePlaceholderStatePath(syncFolder, relativePath, context);
     if (ret != E_OK) {
-        return ret;
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::UNMARK_PLACEHOLDER, CloudFile::FaultType::FILE, ret,
+            "Resolve placeholder state path failed"});
     }
-    return ChangePlaceholderStateOnly(context, PlaceholderStateTransition::UNMARK, relativePath);
+    ret = ChangePlaceholderStateOnly(context, PlaceholderStateTransition::UNMARK, relativePath);
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::UNMARK_PLACEHOLDER, CloudFile::FaultType::FILE, ret,
+            "Change placeholder state failed"});
+    }
+    statRecorder.SetResult(ret);
+    return ret;
 #else
     return E_NOT_SUPPORTED;
 #endif
@@ -2168,6 +2234,8 @@ int32_t CloudDiskService::StartHydrationInner(const std::string &syncFolder,
                                               int32_t priority)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    CloudFile::PlaceholderOpStatRecorder statRecorder(
+        CloudFile::PlaceholderStatOp::HYDRATE, "");
     if (syncFolder.empty() || relativePath.empty() ||
         priority < static_cast<int32_t>(CLOUD_DISK_HYDRATE_PRIORITY_LOW) ||
         priority > static_cast<int32_t>(CLOUD_DISK_HYDRATE_PRIORITY_HIGH)) {
@@ -2177,9 +2245,18 @@ int32_t CloudDiskService::StartHydrationInner(const std::string &syncFolder,
     PlaceholderStatePathContext context;
     int32_t ret = ResolvePlaceholderStatePath(syncFolder, relativePath, context);
     if (ret != E_OK) {
-        return ret;
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::START_HYDRATION, CloudFile::FaultType::FILE, ret,
+            "Resolve placeholder state path failed"});
     }
-    return CreateHydrationTask(context, relativePath, static_cast<CloudDiskHydratePriority>(priority));
+    ret = CreateHydrationTask(context, relativePath, static_cast<CloudDiskHydratePriority>(priority));
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::START_HYDRATION, CloudFile::FaultType::FILE, ret,
+            "Create hydration task failed"});
+    }
+    statRecorder.SetResult(ret);
+    return ret;
 #else
     return E_NOT_SUPPORTED;
 #endif
@@ -2195,11 +2272,15 @@ int32_t CloudDiskService::CancelHydrationInner(const std::string &syncFolder, co
     PlaceholderStatePathContext context;
     int32_t ret = ResolvePlaceholderTaskContext(syncFolder, relativePath, context);
     if (ret != E_OK) {
-        return ret;
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::CANCEL_HYDRATION, CloudFile::FaultType::FILE, ret,
+            "Resolve hydration task context failed"});
     }
     ret = PlaceholderTaskManager::GetInstance().CancelTask(context.syncFolder, relativePath, context.syncFolderIndex);
     if (ret != E_OK) {
-        LOGW("Cancel hydration task failed, ret:%{public}d", ret);
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::CANCEL_HYDRATION, CloudFile::FaultType::FILE, ret,
+            "Cancel hydration task failed"});
     }
     return ret;
 #else
@@ -2239,6 +2320,8 @@ int32_t CloudDiskService::ExecuteInner(const CallbackExecuteRequest &request)
 int32_t CloudDiskService::DehydrateInner(const std::string &syncFolder, const std::string &relativePath)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    CloudFile::PlaceholderOpStatRecorder statRecorder(
+        CloudFile::PlaceholderStatOp::DEHYDRATE, "");
     if (syncFolder.empty() || relativePath.empty()) {
         LOGE("DehydrateInner invalid parameter");
         return E_INVALID_ARG;
@@ -2246,9 +2329,18 @@ int32_t CloudDiskService::DehydrateInner(const std::string &syncFolder, const st
     PlaceholderStatePathContext context;
     int32_t ret = ResolvePlaceholderStatePath(syncFolder, relativePath, context);
     if (ret != E_OK) {
-        return ret;
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::DEHYDRATE_FILE, CloudFile::FaultType::FILE, ret,
+            "Resolve placeholder state path failed"});
     }
-    return DehydratePlaceholderFile(context, relativePath);
+    ret = DehydratePlaceholderFile(context, relativePath);
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::DEHYDRATE_FILE, CloudFile::FaultType::FILE, ret,
+            "Dehydrate placeholder file failed"});
+    }
+    statRecorder.SetResult(ret);
+    return ret;
 #else
     return E_NOT_SUPPORTED;
 #endif
@@ -2422,15 +2514,19 @@ static int32_t StartSystemAccessorHydration(const std::string &path, int32_t cal
     PlaceholderStatePathContext context;
     std::string relativePath;
     bool isCancellation = callbackType == static_cast<int32_t>(CloudDiskCallbackType::CANCEL_FETCH_DATA);
+    auto operation = isCancellation ? CloudFile::FaultOperation::CANCEL_HYDRATION :
+        CloudFile::FaultOperation::START_HYDRATION;
     int32_t ret = ResolveSystemAccessorPath(path, context, relativePath, !isCancellation);
     if (ret != E_OK) {
-        LOGE("Hydration path resolution failed, ret:%{public}d", ret);
-        return ret;
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            operation, CloudFile::FaultType::FILE, ret,
+            "Hydration path resolution failed"});
     }
     if (!PlaceholderCallbackManager::GetInstance().IsCallbackRegistered(context.bundleName, context.syncFolderIndex)) {
-        LOGW("Hydration provider callback not registered, bundleName:%{private}s, syncFolderIndex:%{private}u",
-             context.bundleName.c_str(), context.syncFolderIndex);
-        return E_CALLBACK_NOT_REGISTERED;
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            operation, CloudFile::FaultType::FILE, E_CALLBACK_NOT_REGISTERED,
+            "Hydration provider callback is not registered, syncFolderIndex:" +
+                std::to_string(context.syncFolderIndex)});
     }
     if (isCancellation) {
         ret = PlaceholderTaskManager::GetInstance().CancelTask(
@@ -2439,6 +2535,11 @@ static int32_t StartSystemAccessorHydration(const std::string &path, int32_t cal
         ret = CreateHydrationTask(context, relativePath, static_cast<CloudDiskHydratePriority>(priority), owner);
     }
     LOGD("Hydration by path request finished, isCancellation: %{public}d, ret:%{public}d", isCancellation, ret);
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            operation, CloudFile::FaultType::FILE, ret,
+            "System accessor hydration request failed"});
+    }
     return ret;
 }
 
@@ -2462,6 +2563,11 @@ int32_t CloudDiskService::StartHydrationByPathInner(const std::string &path, int
     int32_t priority, uint64_t accessorId)
 {
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    std::unique_ptr<CloudFile::PlaceholderOpStatRecorder> statRecorder;
+    if (callbackType != static_cast<int32_t>(CloudDiskCallbackType::CANCEL_FETCH_DATA)) {
+        statRecorder = std::make_unique<CloudFile::PlaceholderOpStatRecorder>(
+            CloudFile::PlaceholderStatOp::HYDRATE, "");
+    }
     int32_t ret = CheckSystemAccessorPermission();
     if (ret != E_OK) {
         LOGE("Accessor hydration permission check failed, ret:%{public}d", ret);
@@ -2476,7 +2582,11 @@ int32_t CloudDiskService::StartHydrationByPathInner(const std::string &path, int
         return E_INVALID_ARG;
     }
     HydrateProgressOwner owner {IPCSkeleton::GetCallingFullTokenID(), IPCSkeleton::GetCallingPid(), accessorId};
-    return StartSystemAccessorHydration(path, callbackType, priority, owner);
+    ret = StartSystemAccessorHydration(path, callbackType, priority, owner);
+    if (statRecorder != nullptr) {
+        statRecorder->SetResult(ret);
+    }
+    return ret;
 #else
     return E_NOT_SUPPORTED;
 #endif
@@ -2486,6 +2596,8 @@ int32_t CloudDiskService::DehydrateFileByPathInner(const std::string &path)
 {
     LOGI("Begin, path:%{private}s, pid:%{private}d", path.c_str(), IPCSkeleton::GetCallingPid());
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
+    CloudFile::PlaceholderOpStatRecorder statRecorder(
+        CloudFile::PlaceholderStatOp::DEHYDRATE, "");
     int32_t ret = CheckSystemAccessorPermission();
     if (ret != E_OK) {
         LOGE("Dehydration permission check failed, ret:%{public}d", ret);
@@ -2499,11 +2611,18 @@ int32_t CloudDiskService::DehydrateFileByPathInner(const std::string &path)
     std::string relativePath;
     ret = ResolveSystemAccessorPath(path, context, relativePath);
     if (ret != E_OK) {
-        LOGE("Dehydration path resolution failed, ret:%{public}d", ret);
-        return ret;
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::DEHYDRATE_FILE, CloudFile::FaultType::FILE, ret,
+            "Dehydration path resolution failed"});
     }
     ret = DehydratePlaceholderFile(context, relativePath);
     LOGI("Dehydrate request finished, ret:%{public}d", ret);
+    if (ret != E_OK) {
+        return CLOUD_DISK_FAULT_REPORT({context.bundleName,
+            CloudFile::FaultOperation::DEHYDRATE_FILE, CloudFile::FaultType::FILE, ret,
+            "Dehydrate placeholder file failed"});
+    }
+    statRecorder.SetResult(ret);
     return ret;
 #else
     return E_NOT_SUPPORTED;

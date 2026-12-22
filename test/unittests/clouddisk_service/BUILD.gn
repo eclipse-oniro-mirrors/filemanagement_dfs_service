@@ -18,6 +18,7 @@ ohos_unittest("cloud_disk_service_static_test_new") {
   module_out_path = "dfs_service/dfs_service"
 
   sources = [
+    "${distributedfile_path}/test/unittests/clouddiskservice/mock/placeholder_statistic_mock.cpp",
     "${distributedfile_path}/test/unittests/clouddisk_service/mock/cloud_disk_service_access_token_mock.cpp",
     "${distributedfile_path}/test/unittests/clouddisk_service/mock/cloud_disk_service_metafile_mock.cpp",
     "${services_path}/clouddiskservice/ipc/src/account_status_listener.cpp",
@@ -55,9 +56,11 @@ ohos_unittest("cloud_disk_service_static_test_new") {
   ]
 
   deps = [
+    "${innerkits_native_path}/cloud_file_kit_inner:cloudfile_kit_core",
   ]
 
   external_deps = [
+    "hisysevent:libhisysevent",
     "e2fsprogs:libext2_uuid",
     "googletest:gmock_main",
     "googletest:gtest_main",
@@ -417,6 +420,7 @@ ohos_unittest("cloud_disk_service_test_new") {
   ]
 
   deps = [
+    "${innerkits_native_path}/cloud_file_kit_inner:cloudfile_kit_core",
   ]
 
   external_deps = [

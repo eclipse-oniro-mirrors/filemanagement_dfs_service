@@ -30,6 +30,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "cloud_file_fault_event.h"
 #include "cloud_disk_service_error.h"
 #include "cloud_disk_service_utils.h"
 #include "placeholder_callback_manager.h"
@@ -972,6 +973,8 @@ void PlaceholderTaskManager::ActivateAndDispatch(const std::shared_ptr<Placehold
     HydrationFileMetadata metadata;
     int32_t ret = PrepareHydrationResourcesLocked(task, outputFd, metadata);
     if (ret != E_OK) {
+        CLOUD_DISK_FAULT_REPORT({task->bundleName, CloudFile::FaultOperation::START_HYDRATION,
+            CloudFile::FaultType::FILE, ret, "thirdDiskPlaceholderFault|stage=prepare"});
         return;
     }
 
@@ -982,7 +985,8 @@ void PlaceholderTaskManager::ActivateAndDispatch(const std::shared_ptr<Placehold
     ret = PlaceholderCallbackManager::GetInstance().DispatchFetchData(task->bundleName, task->syncFolderIndex, reqHead,
                                                                       pathInfo, task->priority);
     if (ret != E_OK) {
-        LOGE("Dispatch fetch data failed, ret:%{public}d", ret);
+        CLOUD_DISK_FAULT_REPORT({task->bundleName, CloudFile::FaultOperation::START_HYDRATION,
+            CloudFile::FaultType::FILE, ret, "Dispatch fetch data failed"});
         CancelTaskRecordLocked(task, PlaceholderTaskCancelReason::DISPATCH_FAILED);
         return;
     }
@@ -1166,7 +1170,12 @@ int32_t PlaceholderTaskManager::Execute(const std::string &callerBundleName,
         ScheduleDispatch();
         return E_OK;
     }
-    return ExecuteFetchDataLocked(task, request);
+    int32_t ret = ExecuteFetchDataLocked(task, request);
+    if (ret != E_OK) {
+        CLOUD_DISK_FAULT_REPORT({task->bundleName, CloudFile::FaultOperation::START_HYDRATION,
+            CloudFile::FaultType::FILE, ret, "thirdDiskPlaceholderFault|stage=fetchData"});
+    }
+    return ret;
 }
 
 int32_t PlaceholderTaskManager::ExecuteFetchDataLocked(const std::shared_ptr<PlaceholderTaskRecord> &task,

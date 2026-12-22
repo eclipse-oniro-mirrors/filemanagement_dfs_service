@@ -22,6 +22,8 @@
     CloudFile::CloudFileFaultEvent::CloudSyncFaultReport(__FUNCTION__, __LINE__, ##__VA_ARGS__)
 #define CLOUD_FILE_FAULT_REPORT(...) \
     CloudFile::CloudFileFaultEvent::CloudFileFaultReport(__FUNCTION__, __LINE__, ##__VA_ARGS__)
+#define CLOUD_DISK_FAULT_REPORT(...) \
+    CloudFile::CloudFileFaultEvent::CloudDiskFaultReport(__FUNCTION__, __LINE__, ##__VA_ARGS__)
 #define CLOUD_SYNC_CACHE_REPORT(...) \
     CloudFile::CloudFileFaultEvent::CloudSyncCacheReport(__FUNCTION__, __LINE__, ##__VA_ARGS__)
 
@@ -48,7 +50,8 @@ enum class FaultScenarioCode {
     CLOUD_DOWNLOAD_THUM = 700,
     CLOUD_OPTIMMIZE_STORAGE = 800,
     CLOUD_PROCESS_EXIT_START = 900,
-    CLOUD_ACCOUNT_EXIT = 1000
+    CLOUD_ACCOUNT_EXIT = 1000,
+    CLOUD_PLACEHOLDER_STAT = 1100
 };
 
 enum class FaultOperation {
@@ -72,7 +75,15 @@ enum class FaultOperation {
     RENAME = 1800,
     RMDIR = 1900,
     SESSION = 2000,
-    DOWNLOAD = 2100
+    DOWNLOAD = 2100,
+
+    // third party cloud disk placeholder operations.
+    CONVERT_PLACEHOLDER_TO_FILE = 2200,
+    MARK_PLACEHOLDER = 2300,
+    UNMARK_PLACEHOLDER = 2400,
+    START_HYDRATION = 2500,
+    CANCEL_HYDRATION = 2600,
+    DEHYDRATE_FILE = 2700
 };
 
 enum class FaultType {
@@ -190,6 +201,10 @@ public:
                                         const CloudSyncFaultInfo &event);
 
     static int32_t CloudFileFaultReport(const std::string &funcName,
+                                        const int lineNum,
+                                        const CloudFileFaultInfo &event);
+
+    static int32_t CloudDiskFaultReport(const std::string &funcName,
                                         const int lineNum,
                                         const CloudFileFaultInfo &event);
 

@@ -130,6 +130,7 @@ ohos_shared_library("clouddiskservice_sa") {
   deps = [
     ":cloud_disk_service",
     ":libcloud_disk_service_proxy",
+    "${innerkits_native_path}/cloud_file_kit_inner:cloudfile_kit_core",
     "${innerkits_native_path}/clouddiskservice_kit_inner:clouddiskservice_kit_inner",
     "${utils_path}:libdistributedfileutils_lite",
   ]
