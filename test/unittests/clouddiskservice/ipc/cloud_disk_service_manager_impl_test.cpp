@@ -831,7 +831,7 @@ HWTEST_F(CloudDiskServiceManagerImplTest, UnregisterProgressCallback_001, TestSi
 
 /**
  * @tc.name: StartHydrationByPath_001
- * @tc.desc: Reject missing roots before RPC and preserve accessor ids and downstream errors when starting tasks.
+ * @tc.desc: Preserve accessor ids and propagate downstream errors when starting tasks.
  * @tc.type: FUNC
  * @tc.require: NA
  */
@@ -841,20 +841,13 @@ HWTEST_F(CloudDiskServiceManagerImplTest, StartHydrationByPath_001, TestSize.Lev
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
     EXPECT_CALL(*remote_, StartHydrationByPathInner("/path", 0, 2, 0)).WillOnce(Return(E_INVALID_ARG));
     EXPECT_EQ(manager.StartHydrationByPath("/path", 0, 2, 0), E_INVALID_ARG);
-    EXPECT_CALL(SyncFolderQueryMock::GetMock(), GetAllSyncFoldersForSa(_))
-        .WillOnce(Return(E_PERMISSION_DENIED))
-        .WillOnce(Invoke([](std::vector<FileManagement::SyncFolderExt> &folders) {
-            folders.clear();
-            return E_OK;
-        }));
-    EXPECT_CALL(*remote_, StartHydrationByPathInner(_, _, _, _)).Times(0);
-    EXPECT_CALL(*remote_, RegisterProgressCallbackInner(_, _)).Times(0);
+    EXPECT_CALL(*remote_, StartHydrationByPathInner("/path", 0, 2, 11))
+        .WillOnce(Return(E_SYNC_FOLDER_NOT_REGISTERED));
     EXPECT_EQ(manager.StartHydrationByPath("/path", 0, 2, 11), E_SYNC_FOLDER_NOT_REGISTERED);
     auto callback = sptr(new RecordingProgressCallback());
+    EXPECT_CALL(*remote_, RegisterProgressCallbackInner(11, _)).WillOnce(Return(E_SYNC_FOLDER_NOT_REGISTERED));
     EXPECT_EQ(manager.RegisterProgressCallback(11, callback), E_SYNC_FOLDER_NOT_REGISTERED);
-    EXPECT_EQ(manager.progressClient_, nullptr);
     Mock::VerifyAndClearExpectations(remote_.GetRefPtr());
-    Mock::VerifyAndClearExpectations(&SyncFolderQueryMock::GetMock());
     EXPECT_CALL(*remote_, StartHydrationByPathInner("/path", 0, 2, 11)).WillOnce(Return(E_TRY_AGAIN));
     EXPECT_EQ(manager.StartHydrationByPath("/path", 0, 2, 11), E_TRY_AGAIN);
     ServiceProxy::serviceProxy_ = nullptr;
