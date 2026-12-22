@@ -816,8 +816,403 @@ HWTEST_F(PlaceholderHelperTest, MntPathToPhysicalPath_001, TestSize.Level1)
               E_INVALID_ARG);
     EXPECT_EQ(MntPathToPhysicalPath("/storage/Users/currentUser/a", 100, physicalPath), E_INVALID_ARG);
     EXPECT_EQ(MntPathToPhysicalPath("", 100, physicalPath), E_INVALID_ARG);
+    // The mnt Docs root is now convertible, mirroring PhysicalPathToMntPath (F08 inverse
+    // symmetry).
     EXPECT_EQ(MntPathToPhysicalPath("/mnt/hmdfs/100/account/device_view/local/files/Docs", 100, physicalPath),
+              E_OK);
+    EXPECT_EQ(physicalPath, "/data/service/el2/100/hmdfs/account/files/Docs");
+}
+
+/**
+ * @tc.name: MntPhysicalPathInverse_001
+ * @tc.desc: Verify PhysicalPathToMntPath and MntPathToPhysicalPath are strict inverses.
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, MntPhysicalPathInverse_001, TestSize.Level1)
+{
+    const std::pair<std::string, int32_t> cases[] = {
+        {"/data/service/el2/100/hmdfs/account/files/Docs", 100},
+        {"/data/service/el2/100/hmdfs/account/files/Docs/root", 100},
+        {"/data/service/el2/1024/hmdfs/account/files/Docs/a/b/c", 1024},
+    };
+    for (const auto &item : cases) {
+        std::string mntPath;
+        ASSERT_EQ(PhysicalPathToMntPath(item.first, mntPath), E_OK);
+        std::string physicalPath;
+        EXPECT_EQ(MntPathToPhysicalPath(mntPath, item.second, physicalPath), E_OK);
+        EXPECT_EQ(physicalPath, item.first);
+    }
+    // Sibling directories such as .../DocsEvil are rejected, mirroring PhysicalPathToMntPath.
+    std::string physicalPath;
+    EXPECT_EQ(MntPathToPhysicalPath("/mnt/hmdfs/100/account/device_view/local/files/DocsEvil", 100,
+                                    physicalPath),
               E_INVALID_ARG);
+}
+
+/**
+ * @tc.name: RefreshAncestorPlaceholderCountMixedNamespace_001
+ * @tc.desc: Verify real mixed-namespace inputs are rejected by normalization and gate out.
+ * @tc.type: RELI
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, RefreshAncestorPlaceholderCountMixedNamespace_001, TestSize.Level2)
+{
+    const std::string physRoot = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string mntRoot = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root";
+    EXPECT_CALL(*mock_, access(_, _)).Times(0);
+    EXPECT_CALL(*mock_, getxattr(_, _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(_, _, _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, removexattr(_, _)).Times(0);
+
+    // Physical root with an mnt path (and the reverse): normalization is rejected, the
+    // gate produces no writes and the refresh stays a no-op E_OK (existing contract for
+    // paths outside the sync root).
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(physRoot, mntRoot + "/file", 1), E_OK);
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(mntRoot, physRoot + "/file", 1), E_OK);
+}
+
+/**
+ * @tc.name: MixedNamespaceGate_001
+ * @tc.desc: Verify every mixed or half-mixed input form gates out with zero writes.
+ * @tc.type: RELI
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, MixedNamespaceGate_001, TestSize.Level2)
+{
+    const std::string physRoot = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string mntRoot = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root";
+    const std::string foreignRoot = "/placeholder/elsewhere";
+    EXPECT_CALL(*mock_, access(_, _)).Times(0);
+    EXPECT_CALL(*mock_, getxattr(_, _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(_, _, _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, removexattr(_, _)).Times(0);
+
+    // Ensure-side mixed forms mirror the refresh-side contract.
+    EXPECT_EQ(EnsureAncestorPlaceholderState(physRoot, mntRoot + "/file"), E_OK);
+    EXPECT_EQ(EnsureAncestorPlaceholderState(mntRoot, physRoot + "/file"), E_OK);
+    // Half-matrix: one non-cloud-disk input. Whether exactly one side converts (mixed
+    // branch) or neither (plain mismatch), the gate yields no writes.
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(mntRoot, foreignRoot + "/file", 1), E_OK);
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(foreignRoot, physRoot + "/file", 1), E_OK);
+}
+
+/**
+ * @tc.name: RefreshAncestorPlaceholderCountMixedFallback_001
+ * @tc.desc: Verify a converter-rejected sub-path falls back to the original inputs.
+ * @tc.type: RELI
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, RefreshAncestorPlaceholderCountMixedFallback_001, TestSize.Level2)
+{
+    const std::string root = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    // The sync root converts, but the file path fails converter validation (trailing
+    // slash): the pair is rejected as mixed, the fallback keeps the ORIGINAL physical
+    // inputs and the walk proceeds on them (baseline behavior, physical-side writes,
+    // probe skipped).
+    const std::string file = root + "/sub/";
+    const std::string mntSub = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root/sub";
+    InSequence sequence;
+    EXPECT_CALL(*mock_, access(_, _)).Times(0);
+    EXPECT_CALL(*mock_, getxattr(StrEq(root + "/sub"), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, sizeof(uint32_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *value, size_t size) {
+            EncodeTestPlaceholderCount(value, 1);
+            return static_cast<ssize_t>(size);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(root + "/sub"), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, _, 0))
+        .WillOnce(Return(0));
+    // The count moves 1->2 without a flip, so the propagation stops at /sub; the mnt twin
+    // and the parent stay untouched (the fallback kept the original physical inputs).
+    EXPECT_CALL(*mock_, getxattr(StrEq(root + "/sub"), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, _)).Times(0);
+    EXPECT_CALL(*mock_, getxattr(StrEq(root), _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(StrEq(root), _, _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntSub), _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntSub), _, _, _, _)).Times(0);
+
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(root, file, 1), E_OK);
+}
+
+/**
+ * @tc.name: PhysicalPathToMntPath_001
+ * @tc.desc: Convert a physical cloud-disk path to the mnt namespace and reject other inputs.
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, PhysicalPathToMntPath_001, TestSize.Level1)
+{
+    std::string mntPath;
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/Docs/root/dir", mntPath), E_OK);
+    EXPECT_EQ(mntPath, "/mnt/hmdfs/100/account/device_view/local/files/Docs/root/dir");
+    // The sync root itself (Docs) is convertible.
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/Docs", mntPath), E_OK);
+    EXPECT_EQ(mntPath, "/mnt/hmdfs/100/account/device_view/local/files/Docs");
+    // mnt and sandbox inputs are left to the caller as-is.
+    EXPECT_EQ(PhysicalPathToMntPath("/mnt/hmdfs/100/account/device_view/local/files/Docs/root", mntPath),
+              E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/storage/Users/currentUser/root", mntPath), E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("", mntPath), E_INVALID_ARG);
+    // Non-digit or missing userId is rejected.
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/10a/hmdfs/account/files/Docs/root", mntPath), E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2//hmdfs/account/files/Docs/root", mntPath), E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100", mntPath), E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/", mntPath), E_INVALID_ARG);
+    // Wrong tail and prefix-collision siblings are rejected.
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/Other/root", mntPath), E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/DocsEvil/root", mntPath),
+              E_INVALID_ARG);
+    // Dot segments, empty segments and trailing slashes are rejected so the raw suffix can
+    // never escape the sync root through the string-prefix gate.
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/Docs/root/../x", mntPath),
+              E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/Docs/root/..", mntPath),
+              E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/Docs/root/./x", mntPath),
+              E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/Docs/root//x", mntPath),
+              E_INVALID_ARG);
+    EXPECT_EQ(PhysicalPathToMntPath("/data/service/el2/100/hmdfs/account/files/Docs/root/", mntPath),
+              E_INVALID_ARG);
+}
+
+/**
+ * @tc.name: RefreshAncestorPlaceholderCountMixedInput_001
+ * @tc.desc: Verify mixed-namespace inputs fall back to physical and gate out, as baseline.
+ * @tc.type: RELI
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, RefreshAncestorPlaceholderCountMixedInput_001, TestSize.Level2)
+{
+    const std::string root = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string foreignFile = "/placeholder/elsewhere/file";
+    // One physical and one non-physical input: normalization is rejected (with a LOGW),
+    // the walk keeps the inputs, and the gate produces no writes at all.
+    EXPECT_CALL(*mock_, access(_, _)).Times(0);
+    EXPECT_CALL(*mock_, getxattr(_, _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(_, _, _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, removexattr(_, _)).Times(0);
+
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(root, foreignFile, 1), E_OK);
+}
+
+/**
+ * @tc.name: RefreshAncestorPlaceholderCountMntView_001
+ * @tc.desc: Verify a physical-path refresh runs entirely in the mnt namespace.
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, RefreshAncestorPlaceholderCountMntView_001, TestSize.Level1)
+{
+    const std::string root = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string mntRoot = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root";
+    const std::string file = root + "/file";
+    InSequence sequence;
+    // Mnt-view probe on the first write target (parent of the moved file).
+    EXPECT_CALL(*mock_, access(StrEq(mntRoot), F_OK)).WillOnce(Return(0));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, sizeof(uint32_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *, size_t) {
+            errno = ENODATA;
+            return static_cast<ssize_t>(-1);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, sizeof(uint32_t), 0))
+        .WillOnce(Invoke([](const char *, const char *, const void *value, size_t, int) {
+            EXPECT_EQ(DecodeTestPlaceholderCount(value), 1U);
+            return 0;
+        }));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *, size_t) {
+            errno = ENODATA;
+            return static_cast<ssize_t>(-1);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t), 0))
+        .WillOnce(Invoke([](const char *, const char *, const void *value, size_t, int) {
+            EXPECT_EQ(GetPlaceholderStateFromFileSyncState(*static_cast<const uint8_t *>(value)),
+                      PLACEHOLDER_STATE_HAS_PLACEHOLDER);
+            return 0;
+        }));
+    // The physical namespace must not be touched.
+    EXPECT_CALL(*mock_, getxattr(StrEq(root), _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(StrEq(root), _, _, _, _)).Times(0);
+
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(root, file, 1), E_OK);
+}
+
+/**
+ * @tc.name: RefreshAncestorPlaceholderCountMntFallback_001
+ * @tc.desc: Verify an unusable mnt view keeps the whole refresh in the physical namespace.
+ * @tc.type: RELI
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, RefreshAncestorPlaceholderCountMntFallback_001, TestSize.Level2)
+{
+    const std::string root = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string mntRoot = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root";
+    const std::string file = root + "/file";
+    InSequence sequence;
+    // The mnt view is unavailable (e.g. hmdfs not mounted); the refresh falls back before
+    // the first write so state maintenance never degrades.
+    EXPECT_CALL(*mock_, access(StrEq(mntRoot), F_OK))
+        .WillOnce(Invoke([](const char *, int) {
+            errno = ENOENT;
+            return -1;
+        }));
+    EXPECT_CALL(*mock_, getxattr(StrEq(root), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, sizeof(uint32_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *, size_t) {
+            errno = ENODATA;
+            return static_cast<ssize_t>(-1);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(root), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, _, 0))
+        .WillOnce(Return(0));
+    EXPECT_CALL(*mock_, getxattr(StrEq(root), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *, size_t) {
+            errno = ENODATA;
+            return static_cast<ssize_t>(-1);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(root), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, _, 0))
+        .WillOnce(Return(0));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntRoot), _, _, _, _)).Times(0);
+
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(root, file, 1), E_OK);
+}
+
+/**
+ * @tc.name: RefreshAncestorPlaceholderCountMntRemove_001
+ * @tc.desc: Verify the last placeholder removal clears count and state through the mnt view.
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, RefreshAncestorPlaceholderCountMntRemove_001, TestSize.Level1)
+{
+    const std::string root = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string mntRoot = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root";
+    const std::string file = root + "/file";
+    InSequence sequence;
+    EXPECT_CALL(*mock_, access(StrEq(mntRoot), F_OK)).WillOnce(Return(0));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, sizeof(uint32_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *value, size_t size) {
+            EncodeTestPlaceholderCount(value, 1);
+            return static_cast<ssize_t>(size);
+        }));
+    EXPECT_CALL(*mock_, removexattr(StrEq(mntRoot), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR)))
+        .WillOnce(Return(0));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *value, size_t size) {
+            *static_cast<uint8_t *>(value) = MakeFileSyncState(PLACEHOLDER_STATE_HAS_PLACEHOLDER, 0);
+            return static_cast<ssize_t>(size);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t), 0))
+        .WillOnce(Invoke([](const char *, const char *, const void *value, size_t, int) {
+            EXPECT_EQ(GetPlaceholderStateFromFileSyncState(*static_cast<const uint8_t *>(value)),
+                      PLACEHOLDER_STATE_FULLY_HYDRATED);
+            return 0;
+        }));
+
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(root, file, -1), E_OK);
+}
+
+/**
+ * @tc.name: RefreshAncestorPlaceholderCountMntFailure_001
+ * @tc.desc: Verify a write error in the mnt namespace is returned as-is.
+ * @tc.type: RELI
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, RefreshAncestorPlaceholderCountMntFailure_001, TestSize.Level2)
+{
+    const std::string root = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string mntRoot = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root";
+    const std::string file = root + "/file";
+    InSequence sequence;
+    EXPECT_CALL(*mock_, access(StrEq(mntRoot), F_OK)).WillOnce(Return(0));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, sizeof(uint32_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *, size_t) {
+            errno = ENODATA;
+            return static_cast<ssize_t>(-1);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, _, 0))
+        .WillOnce(Invoke([](const char *, const char *, const void *, size_t, int) {
+            errno = ENOSPC;
+            return -1;
+        }));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, _)).Times(0);
+    EXPECT_CALL(*mock_, getxattr(StrEq(root), _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(StrEq(root), _, _, _, _)).Times(0);
+
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(root, file, 1), ENOSPC);
+}
+
+/**
+ * @tc.name: RefreshAncestorPlaceholderCountMntReadOnly_001
+ * @tc.desc: Verify a read-only mnt view fails the write and the error is propagated as-is.
+ * @tc.type: RELI
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, RefreshAncestorPlaceholderCountMntReadOnly_001, TestSize.Level2)
+{
+    const std::string root = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string mntRoot = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root";
+    const std::string file = root + "/file";
+    InSequence sequence;
+    // The mnt view is alive (existence probe passes) but read-only: the count write fails
+    // with EROFS and the error is propagated without any physical-side fallback.
+    EXPECT_CALL(*mock_, access(StrEq(mntRoot), F_OK)).WillOnce(Return(0));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, sizeof(uint32_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *, size_t) {
+            errno = ENODATA;
+            return static_cast<ssize_t>(-1);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_PLACEHOLDER_COUNT_XATTR), _, _, 0))
+        .WillOnce(Invoke([](const char *, const char *, const void *, size_t, int) {
+            errno = EROFS;
+            return -1;
+        }));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, _)).Times(0);
+    EXPECT_CALL(*mock_, getxattr(StrEq(root), _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(StrEq(root), _, _, _, _)).Times(0);
+
+    EXPECT_EQ(RefreshAncestorPlaceholderCount(root, file, 1), EROFS);
+}
+
+/**
+ * @tc.name: EnsureAncestorPlaceholderStateMntView_001
+ * @tc.desc: Verify the ancestor chain is initialized through the mnt namespace.
+ * @tc.type: FUNC
+ * @tc.require: NA
+ */
+HWTEST_F(PlaceholderHelperTest, EnsureAncestorPlaceholderStateMntView_001, TestSize.Level1)
+{
+    const std::string root = "/data/service/el2/100/hmdfs/account/files/Docs/root";
+    const std::string file = root + "/dir/file";
+    const std::string mntRoot = "/mnt/hmdfs/100/account/device_view/local/files/Docs/root";
+    const std::string mntDir = mntRoot + "/dir";
+    InSequence sequence;
+    EXPECT_CALL(*mock_, access(StrEq(mntDir), F_OK)).WillOnce(Return(0));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntDir), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *, size_t) {
+            errno = ENODATA;
+            return static_cast<ssize_t>(-1);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntDir), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t), 0))
+        .WillOnce(Invoke([](const char *, const char *, const void *value, size_t, int) {
+            EXPECT_EQ(GetPlaceholderStateFromFileSyncState(*static_cast<const uint8_t *>(value)),
+                      PLACEHOLDER_STATE_FULLY_HYDRATED);
+            return 0;
+        }));
+    EXPECT_CALL(*mock_, getxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t)))
+        .WillOnce(Invoke([](const char *, const char *, void *, size_t) {
+            errno = ENODATA;
+            return static_cast<ssize_t>(-1);
+        }));
+    EXPECT_CALL(*mock_, setxattr(StrEq(mntRoot), StrEq(CLOUD_DISK_FILE_SYNC_STATE_XATTR), _, sizeof(uint8_t), 0))
+        .WillOnce(Invoke([](const char *, const char *, const void *value, size_t, int) {
+            EXPECT_EQ(GetPlaceholderStateFromFileSyncState(*static_cast<const uint8_t *>(value)),
+                      PLACEHOLDER_STATE_FULLY_HYDRATED);
+            return 0;
+        }));
+    // The physical namespace must not be touched.
+    EXPECT_CALL(*mock_, getxattr(StrEq(root), _, _, _)).Times(0);
+    EXPECT_CALL(*mock_, setxattr(StrEq(root), _, _, _, _)).Times(0);
+
+    EXPECT_EQ(EnsureAncestorPlaceholderState(root, file), E_OK);
 }
 
 /**
