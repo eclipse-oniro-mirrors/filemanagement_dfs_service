@@ -36,6 +36,7 @@ public:
     static void TriggerCloudCheck(ani_env *env, ani_class clazz, ani_int userId, ani_string bundleName);
     static void OnCheckTrigger(ani_env *env, ani_class clazz, ani_object callback);
     static void OffCheckTrigger(ani_env *env, ani_class clazz);
+    static void OffCheckTriggerWithCallback(ani_env *env, ani_class clazz, ani_object callback);
 };
 } // namespace OHOS::FileManagement::CloudSync
 #endif // OHOS_FILEMGMT_CLOUD_SYNC_MANAGER_ANI_H

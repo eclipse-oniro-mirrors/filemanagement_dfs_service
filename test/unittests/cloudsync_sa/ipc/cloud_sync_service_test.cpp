@@ -552,10 +552,9 @@ HWTEST_F(CloudSyncServiceTest, RegisterCheckTriggerCallbackInnerTest001, TestSiz
     GTEST_LOG_(INFO) << "RegisterCheckTriggerCallbackInnerTest001 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         sptr<CheckTriggerCallbackMock> callback = sptr(new CheckTriggerCallbackMock());
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(false));
-        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId, bundleName);
+        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId);
         EXPECT_EQ(ret, E_PERMISSION_DENIED);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -575,11 +574,10 @@ HWTEST_F(CloudSyncServiceTest, RegisterCheckTriggerCallbackInnerTest002, TestSiz
     GTEST_LOG_(INFO) << "RegisterCheckTriggerCallbackInnerTest002 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         sptr<CheckTriggerCallbackMock> callback = nullptr;
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
-        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId, bundleName);
+        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId);
         EXPECT_EQ(ret, E_INVAL_ARG);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -601,9 +599,13 @@ HWTEST_F(CloudSyncServiceTest, RegisterCheckTriggerCallbackInnerTest003, TestSiz
         std::string callbackId = "0x0000005a40d3b681";
         std::string bundleName = "com.ohos.photos";
         sptr<CheckTriggerCallbackMock> callback = sptr(new CheckTriggerCallbackMock());
-        EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).Times(2).WillRepeatedly(Return(true));
+        EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
-        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId, bundleName);
+        EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_))
+            .WillOnce(DoAll(SetArgReferee<0>(bundleName), Return(E_OK)));
+        EXPECT_CALL(*dfsuAccessToken_, GetUserId()).WillOnce(Return(100));
+        EXPECT_CALL(*dfsuAccessToken_, GetPid()).WillOnce(Return(1000));
+        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId);
         EXPECT_EQ(ret, E_OK);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -614,7 +616,7 @@ HWTEST_F(CloudSyncServiceTest, RegisterCheckTriggerCallbackInnerTest003, TestSiz
 
 /**
  * @tc.name:RegisterCheckTriggerCallbackInnerTest004
- * @tc.desc:Verify RegisterCheckTriggerCallbackInner returns error when target bundle name resolution fails.
+ * @tc.desc:Verify RegisterCheckTriggerCallbackInner returns error when caller bundle name resolution fails.
  * @tc.type:FUNC
  * @tc.require: NA
  */
@@ -623,13 +625,12 @@ HWTEST_F(CloudSyncServiceTest, RegisterCheckTriggerCallbackInnerTest004, TestSiz
     GTEST_LOG_(INFO) << "RegisterCheckTriggerCallbackInnerTest004 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         sptr<CheckTriggerCallbackMock> callback = sptr(new CheckTriggerCallbackMock());
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_)).WillOnce(Return(E_INVAL_ARG));
         EXPECT_CALL(*dfsuAccessToken_, GetUserId()).Times(0);
-        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId, bundleName);
+        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId);
         EXPECT_EQ(ret, E_INVAL_ARG);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -649,15 +650,12 @@ HWTEST_F(CloudSyncServiceTest, RegisterCheckTriggerCallbackInnerTest005, TestSiz
     GTEST_LOG_(INFO) << "RegisterCheckTriggerCallbackInnerTest005 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         sptr<CheckTriggerCallbackMock> callback = sptr(new CheckTriggerCallbackMock());
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
-        EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_))
-            .WillOnce(DoAll(SetArgReferee<0>(bundleName), Return(E_OK)))
-            .WillOnce(Return(E_INVAL_ARG));
+        EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_)).WillOnce(Return(E_INVAL_ARG));
         EXPECT_CALL(*dfsuAccessToken_, GetUserId()).Times(0);
-        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId, bundleName);
+        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId);
         EXPECT_EQ(ret, E_INVAL_ARG);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -677,12 +675,11 @@ HWTEST_F(CloudSyncServiceTest, RegisterCheckTriggerCallbackInnerTest006, TestSiz
     GTEST_LOG_(INFO) << "RegisterCheckTriggerCallbackInnerTest006 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         sptr<CheckTriggerCallbackMock> callback = sptr(new CheckTriggerCallbackMock());
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(false));
         EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_)).Times(0);
-        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId, bundleName);
+        int ret = servicePtr_->RegisterCheckTriggerCallbackInner(callback, callbackId);
         EXPECT_EQ(ret, E_PERMISSION_SYSTEM);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -703,9 +700,13 @@ HWTEST_F(CloudSyncServiceTest, UnRegisterCheckTriggerCallbackInnerTest001, TestS
     try {
         std::string callbackId = "0x0000005a40d3b681";
         std::string bundleName = "com.ohos.photos";
-        EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).Times(2).WillRepeatedly(Return(true));
+        EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
-        int ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId, bundleName);
+        EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_))
+            .WillOnce(DoAll(SetArgReferee<0>(bundleName), Return(E_OK)));
+        EXPECT_CALL(*dfsuAccessToken_, GetUserId()).WillOnce(Return(100));
+        EXPECT_CALL(*dfsuAccessToken_, GetPid()).WillOnce(Return(1000));
+        int ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId);
         EXPECT_EQ(ret, E_OK);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -725,9 +726,8 @@ HWTEST_F(CloudSyncServiceTest, UnRegisterCheckTriggerCallbackInnerTest002, TestS
     GTEST_LOG_(INFO) << "UnRegisterCheckTriggerCallbackInnerTest002 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(false));
-        int32_t ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId, bundleName);
+        int32_t ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId);
         EXPECT_EQ(ret, E_PERMISSION_DENIED);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -738,7 +738,7 @@ HWTEST_F(CloudSyncServiceTest, UnRegisterCheckTriggerCallbackInnerTest002, TestS
 
 /**
  * @tc.name:UnRegisterCheckTriggerCallbackInnerTest003
- * @tc.desc:Verify UnRegisterCheckTriggerCallbackInner returns error when target bundle name resolution fails.
+ * @tc.desc:Verify UnRegisterCheckTriggerCallbackInner returns error when caller bundle name resolution fails.
  * @tc.type:FUNC
  * @tc.require: NA
  */
@@ -747,12 +747,11 @@ HWTEST_F(CloudSyncServiceTest, UnRegisterCheckTriggerCallbackInnerTest003, TestS
     GTEST_LOG_(INFO) << "UnRegisterCheckTriggerCallbackInnerTest003 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_)).WillOnce(Return(E_INVAL_ARG));
         EXPECT_CALL(*dfsuAccessToken_, GetUserId()).Times(0);
-        int32_t ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId, bundleName);
+        int32_t ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId);
         EXPECT_EQ(ret, E_INVAL_ARG);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -772,14 +771,11 @@ HWTEST_F(CloudSyncServiceTest, UnRegisterCheckTriggerCallbackInnerTest004, TestS
     GTEST_LOG_(INFO) << "UnRegisterCheckTriggerCallbackInnerTest004 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(true));
-        EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_))
-            .WillOnce(DoAll(SetArgReferee<0>(bundleName), Return(E_OK)))
-            .WillOnce(Return(E_INVAL_ARG));
+        EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_)).WillOnce(Return(E_INVAL_ARG));
         EXPECT_CALL(*dfsuAccessToken_, GetUserId()).Times(0);
-        int32_t ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId, bundleName);
+        int32_t ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId);
         EXPECT_EQ(ret, E_INVAL_ARG);
     } catch (...) {
         EXPECT_TRUE(false);
@@ -799,11 +795,10 @@ HWTEST_F(CloudSyncServiceTest, UnRegisterCheckTriggerCallbackInnerTest005, TestS
     GTEST_LOG_(INFO) << "UnRegisterCheckTriggerCallbackInnerTest005 start";
     try {
         std::string callbackId = "0x0000005a40d3b681";
-        std::string bundleName = "com.ohos.photos";
         EXPECT_CALL(*dfsuAccessToken_, CheckCallerPermission(_)).WillOnce(Return(true));
         EXPECT_CALL(*dfsuAccessToken_, IsSystemApp()).WillOnce(Return(false));
         EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_)).Times(0);
-        int32_t ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId, bundleName);
+        int32_t ret = servicePtr_->UnRegisterCheckTriggerCallbackInner(callbackId);
         EXPECT_EQ(ret, E_PERMISSION_SYSTEM);
     } catch (...) {
         EXPECT_TRUE(false);

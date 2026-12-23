@@ -200,7 +200,7 @@ int32_t CloudSyncManagerImpl::RegisterCheckTriggerCallback(const CheckTriggerCal
     }
     auto ret = cloudSyncServiceProxy->RegisterCheckTriggerCallbackInner(
         sptr(new (std::nothrow) CheckTriggerCallbackClient(callbackInfo.callback)),
-        callbackInfo.callbackId, callbackInfo.bundleName);
+        callbackInfo.callbackId);
     if (ret == E_OK) {
         CheckTriggerCallbackClientManager::GetInstance().AddCallback(callbackInfo);
         SubscribeListener();
@@ -221,8 +221,7 @@ int32_t CloudSyncManagerImpl::UnRegisterCheckTriggerCallback(const CheckTriggerC
         return E_SA_LOAD_FAILED;
     }
 
-    auto ret = cloudSyncServiceProxy->UnRegisterCheckTriggerCallbackInner(
-        callbackInfo.callbackId, callbackInfo.bundleName);
+    auto ret = cloudSyncServiceProxy->UnRegisterCheckTriggerCallbackInner(callbackInfo.callbackId);
     if (ret == E_OK) {
         CheckTriggerCallbackClientManager::GetInstance().RemoveCallback(callbackInfo);
         SubscribeListener();
@@ -1232,7 +1231,7 @@ bool CloudSyncManagerImpl::ResetProxyCallback(uint32_t retryCount)
     for (auto &callbackInfo : checkTriggerCallbackInfos) {
         auto callback = sptr(new (std::nothrow) CheckTriggerCallbackClient(callbackInfo.callback));
         if ((callback == nullptr) || (cloudSyncServiceProxy->RegisterCheckTriggerCallbackInner(
-            callback, callbackInfo.callbackId, callbackInfo.bundleName) != E_OK)) {
+            callback, callbackInfo.callbackId) != E_OK)) {
             LOGW("register check trigger callback failed, try time is %{public}d", retryCount);
         } else {
             hasCallback = true;

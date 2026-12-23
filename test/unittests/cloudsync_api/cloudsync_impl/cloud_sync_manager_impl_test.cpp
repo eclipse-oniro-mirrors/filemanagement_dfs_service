@@ -1457,7 +1457,7 @@ HWTEST_F(CloudSyncManagerImplTest, ResetProxyCallbackTest005, TestSize.Level1)
         CheckTriggerCallbackClientManager::GetInstance().AddCallback(callbackInfo);
 
         EXPECT_CALL(*proxy_, GetInstance(_)).WillOnce(Return(serviceProxy_));
-        EXPECT_CALL(*serviceProxy_, RegisterCheckTriggerCallbackInner(_, _, _)).WillOnce(Return(E_OK));
+        EXPECT_CALL(*serviceProxy_, RegisterCheckTriggerCallbackInner(_, _)).WillOnce(Return(E_OK));
         auto res = CloudSyncManagerImpl::GetInstance().ResetProxyCallback(0);
         EXPECT_EQ(res, true);
         CheckTriggerCallbackClientManager::GetInstance().RemoveCallback(callbackInfo);
@@ -1488,7 +1488,7 @@ HWTEST_F(CloudSyncManagerImplTest, ResetProxyCallbackTest006, TestSize.Level1)
         CheckTriggerCallbackClientManager::GetInstance().AddCallback(callbackInfo);
 
         EXPECT_CALL(*proxy_, GetInstance(_)).WillOnce(Return(serviceProxy_));
-        EXPECT_CALL(*serviceProxy_, RegisterCheckTriggerCallbackInner(_, _, _))
+        EXPECT_CALL(*serviceProxy_, RegisterCheckTriggerCallbackInner(_, _))
             .WillOnce(Return(E_PERMISSION_DENIED));
         auto res = CloudSyncManagerImpl::GetInstance().ResetProxyCallback(0);
         EXPECT_EQ(res, true);
@@ -4152,7 +4152,7 @@ HWTEST_F(CloudSyncManagerImplTest, RegisterCheckTriggerCallbackTest001, TestSize
         EXPECT_CALL(*proxy_, GetInstance(_)).WillOnce(Return(serviceProxy_));
         EXPECT_CALL(*serviceProxy_, AsObject()).WillRepeatedly(Return(nullptr));
         EXPECT_CALL(*serviceProxy_,
-            RegisterCheckTriggerCallbackInner(_, callbackInfo.callbackId, callbackInfo.bundleName))
+            RegisterCheckTriggerCallbackInner(_, callbackInfo.callbackId))
             .WillOnce(Return(E_OK));
         int32_t res = CloudSyncManagerImpl::GetInstance().RegisterCheckTriggerCallback(callbackInfo);
         EXPECT_EQ(res, E_OK);
@@ -4227,7 +4227,7 @@ HWTEST_F(CloudSyncManagerImplTest, RegisterCheckTriggerCallbackTest005, TestSize
         EXPECT_CALL(*proxy_, GetInstance(_)).WillOnce(Return(serviceProxy_));
         EXPECT_CALL(*serviceProxy_, AsObject()).WillRepeatedly(Return(nullptr));
         EXPECT_CALL(*serviceProxy_,
-            RegisterCheckTriggerCallbackInner(_, callbackInfo.callbackId, callbackInfo.bundleName))
+            RegisterCheckTriggerCallbackInner(_, callbackInfo.callbackId))
             .WillOnce(Return(E_PERMISSION_DENIED));
         int32_t res = CloudSyncManagerImpl::GetInstance().RegisterCheckTriggerCallback(callbackInfo);
         EXPECT_EQ(res, E_PERMISSION_DENIED);
@@ -4255,8 +4255,7 @@ HWTEST_F(CloudSyncManagerImplTest, UnRegisterCheckTriggerCallbackTest001, TestSi
         CheckTriggerCallbackClientManager::GetInstance().AddCallback(callbackInfo);
         EXPECT_CALL(*proxy_, GetInstance(_)).WillOnce(Return(serviceProxy_));
         EXPECT_CALL(*serviceProxy_, AsObject()).WillRepeatedly(Return(nullptr));
-        EXPECT_CALL(*serviceProxy_,
-            UnRegisterCheckTriggerCallbackInner(callbackInfo.callbackId, callbackInfo.bundleName))
+        EXPECT_CALL(*serviceProxy_, UnRegisterCheckTriggerCallbackInner(callbackInfo.callbackId))
             .WillOnce(Return(E_OK));
         int32_t res = CloudSyncManagerImpl::GetInstance().UnRegisterCheckTriggerCallback(callbackInfo);
         EXPECT_EQ(res, E_OK);
@@ -4328,7 +4327,7 @@ HWTEST_F(CloudSyncManagerImplTest, UnRegisterCheckTriggerCallbackTest003, TestSi
         callbackInfo.bundleName = "com.ohos.photos";
         EXPECT_CALL(*proxy_, GetInstance(_)).WillOnce(Return(serviceProxy_));
         EXPECT_CALL(*serviceProxy_, AsObject()).WillRepeatedly(Return(nullptr));
-        EXPECT_CALL(*serviceProxy_, UnRegisterCheckTriggerCallbackInner("", callbackInfo.bundleName))
+        EXPECT_CALL(*serviceProxy_, UnRegisterCheckTriggerCallbackInner(""))
             .WillOnce(Return(E_OK));
         int32_t res = CloudSyncManagerImpl::GetInstance().UnRegisterCheckTriggerCallback(callbackInfo);
         EXPECT_EQ(res, E_OK);
@@ -4354,8 +4353,7 @@ HWTEST_F(CloudSyncManagerImplTest, UnRegisterCheckTriggerCallbackTest004, TestSi
         callbackInfo.bundleName = "com.ohos.photos";
         EXPECT_CALL(*proxy_, GetInstance(_)).WillOnce(Return(serviceProxy_));
         EXPECT_CALL(*serviceProxy_, AsObject()).WillRepeatedly(Return(nullptr));
-        EXPECT_CALL(*serviceProxy_,
-            UnRegisterCheckTriggerCallbackInner(callbackInfo.callbackId, callbackInfo.bundleName))
+        EXPECT_CALL(*serviceProxy_, UnRegisterCheckTriggerCallbackInner(callbackInfo.callbackId))
             .WillOnce(Return(E_PERMISSION_DENIED));
         int32_t res = CloudSyncManagerImpl::GetInstance().UnRegisterCheckTriggerCallback(callbackInfo);
         EXPECT_EQ(res, E_PERMISSION_DENIED);

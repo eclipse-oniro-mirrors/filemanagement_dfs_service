@@ -168,6 +168,32 @@ void CheckTriggerCallbackAni::DeleteReference()
     }
 }
 
+bool CheckTriggerCallbackAni::IsSameCallback(
+    const std::shared_ptr<CloudCheckTriggerCallback> &callback) const
+{
+    if (callback == nullptr) {
+        return false;
+    }
+    if (callback.get() == this) {
+        return true;
+    }
+    auto other = std::static_pointer_cast<CheckTriggerCallbackAni>(callback);
+    if (other == nullptr || cbOnRef_ == nullptr || other->cbOnRef_ == nullptr || vm_ == nullptr) {
+        return false;
+    }
+    ani_env *env = nullptr;
+    if (vm_->GetEnv(ANI_VERSION_1, &env) != ANI_OK || env == nullptr) {
+        return false;
+    }
+    ani_boolean isSame = false;
+    ani_status ret = env->Reference_StrictEquals(cbOnRef_, other->cbOnRef_, &isSame);
+    if (ret != ANI_OK) {
+        LOGE("CheckTriggerCallbackAni strict compare failed. ret = %{public}d", ret);
+        return false;
+    }
+    return isSame;
+}
+
 CheckTriggerCallbackAni::~CheckTriggerCallbackAni()
 {
     DeleteReference();

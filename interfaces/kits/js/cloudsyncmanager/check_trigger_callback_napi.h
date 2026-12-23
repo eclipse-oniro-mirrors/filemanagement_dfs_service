@@ -32,6 +32,7 @@ public:
     void OnCheckTriggered(CheckTriggerReason reason, const std::string &bundleName,
         const std::string &triggerBundleName) override;
     void DeleteReference() override;
+    napi_ref GetCallbackRef();
 
 private:
     void OnComplete(CheckTriggerReason reason, const std::string &bundleName, const std::string &triggerBundleName);

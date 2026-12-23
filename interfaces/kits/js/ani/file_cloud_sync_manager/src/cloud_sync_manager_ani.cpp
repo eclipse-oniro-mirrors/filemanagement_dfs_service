@@ -15,6 +15,8 @@
 
 #include "cloud_sync_manager_ani.h"
 
+#include <memory>
+
 #include "check_trigger_callback_ani.h"
 #include "ani_utils.h"
 #include "dfs_error.h"
@@ -61,7 +63,8 @@ void CloudSyncManagerAni::OnCheckTrigger(ani_env *env, ani_class clazz, ani_obje
         return;
     }
 
-    auto callbackImpl = std::make_shared<CheckTriggerCallbackAni>(env, reinterpret_cast<ani_ref>(callback));
+    ani_ref incomingRef = reinterpret_cast<ani_ref>(callback);
+    auto callbackImpl = std::make_shared<CheckTriggerCallbackAni>(env, incomingRef);
     auto data = CloudSyncManagerCore::DoRegisterCheckTriggerCallback(callbackImpl);
     if (!data.IsSuccess()) {
         const auto &err = data.GetError();
@@ -72,7 +75,23 @@ void CloudSyncManagerAni::OnCheckTrigger(ani_env *env, ani_class clazz, ani_obje
 
 void CloudSyncManagerAni::OffCheckTrigger(ani_env *env, ani_class clazz)
 {
-    auto data = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback();
+    auto data = CloudSyncManagerCore::DoUnRegisterAllCheckTriggerCallback();
+    if (!data.IsSuccess()) {
+        const auto &err = data.GetError();
+        LOGE("cloud sync manager unregister check trigger callback failed, ret = %{public}d", err.GetErrNo());
+        ErrorHandler::Throw(env, err);
+    }
+}
+
+void CloudSyncManagerAni::OffCheckTriggerWithCallback(ani_env *env, ani_class clazz, ani_object callback)
+{
+    if (callback == nullptr) {
+        ErrorHandler::Throw(env, E_PARAMS);
+        return;
+    }
+    ani_ref incomingRef = reinterpret_cast<ani_ref>(callback);
+    auto callbackImpl = std::make_shared<CheckTriggerCallbackAni>(env, incomingRef);
+    auto data = CloudSyncManagerCore::DoUnRegisterCheckTriggerCallback(callbackImpl);
     if (!data.IsSuccess()) {
         const auto &err = data.GetError();
         LOGE("cloud sync manager unregister check trigger callback failed, ret = %{public}d", err.GetErrNo());

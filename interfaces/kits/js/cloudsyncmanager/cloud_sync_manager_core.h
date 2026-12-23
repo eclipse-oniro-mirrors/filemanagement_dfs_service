@@ -42,7 +42,9 @@ public:
     static FsResult<void> DoTriggerCloudCheck(int32_t userId, const std::string &bundleName);
     static FsResult<void> DoRegisterCheckTriggerCallback(
         const std::shared_ptr<CloudCheckTriggerCallback> &callback);
-    static FsResult<void> DoUnRegisterCheckTriggerCallback();
+    static FsResult<void> DoUnRegisterCheckTriggerCallback(
+        const std::shared_ptr<CloudCheckTriggerCallback> &callback);
+    static FsResult<void> DoUnRegisterAllCheckTriggerCallback();
 };
 } // namespace OHOS::FileManagement::CloudSync
 #endif // OHOS_FILEMGMT_CLOUD_SYNC_MANAGER_CORE_H
