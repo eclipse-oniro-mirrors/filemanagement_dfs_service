@@ -125,7 +125,7 @@ enum CLOUD_READ_STATUS {
     READ_CANCELED,
 };
 
-enum CLOUD_CACHE_STATUS : uint8_t {
+enum CLOUD_CACHE_STATUS : int {
     NOT_CACHE = 0,
     HAS_CACHED,
 };
