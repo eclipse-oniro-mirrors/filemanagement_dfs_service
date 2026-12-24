@@ -1165,8 +1165,8 @@ static bool NeedStopBeforeStart(const std::string &extraData)
     }
 
     for (const auto &collection : collectionsJson) {
-        if (collection.is_string() && collection == "shared") {
-            LOGI("NeedStopBeforeStart hit shared collection, need stop sync before start");
+        if (collection.is_string() && collection == "share") {
+            LOGI("NeedStopBeforeStart hit share collection, need stop sync before start");
             return true;
         }
     }
