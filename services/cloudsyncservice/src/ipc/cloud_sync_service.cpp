@@ -1200,8 +1200,8 @@ int32_t CloudSyncService::NotifyEventChange(int32_t userId, const std::string &e
     bool needTryStopSync = NeedStopBeforeStart(extraData) || needResetCursor;
     std::thread([this, appBundleName, userId, prepareTraceId, needResetCursor, needTryStopSync]() {
         if (needResetCursor) {
-            LOGI("reset shared album cursor");
-            dataSyncManager_->ResetCursor(SHARED_ALBUM_BUNDLE_NAME, userId, true);
+            LOGI("mark shared album need check sync(reset cursor)");
+            dataSyncManager_->SetNeedCheckSync(SHARED_ALBUM_BUNDLE_NAME, userId);
         }
         if (needTryStopSync) {
             LOGI("needTryStopSync is true, try stop sync before start");

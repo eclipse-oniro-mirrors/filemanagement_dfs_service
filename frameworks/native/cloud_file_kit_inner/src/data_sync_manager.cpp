@@ -80,6 +80,11 @@ int32_t DataSyncManager::ResetCursor(const std::string &bundleName, const int32_
     return E_OK;
 }
 
+int32_t DataSyncManager::SetNeedCheckSync(const std::string &bundleName, const int32_t &userId)
+{
+    return E_OK;
+}
+
 void DataSyncManager::RegisterCloudSyncCallback(const std::string &bundleName,
                                                 const BundleNameUserInfo &bundleNameUserInfo,
                                                 const std::string &callbackId,

@@ -85,6 +85,7 @@ public:
 class NotifyEventDataSyncManagerMock : public CloudFile::DataSyncManager {
 public:
     MOCK_METHOD(int32_t, ResetCursor, (const std::string &bundleName, const int32_t &userId, bool flag), (override));
+    MOCK_METHOD(int32_t, SetNeedCheckSync, (const std::string &bundleName, const int32_t &userId), (override));
     MOCK_METHOD(int32_t, TriggerStartSync,
                 (const std::string &bundleName, int32_t userId, SyncMode type,
                  SyncTriggerType triggerType, std::string prepareTraceId,
@@ -3839,7 +3840,7 @@ void CloudSyncServiceTest::VerifyNotifyEventCursorReset(const std::string &extra
         .WillOnce(DoAll(SetArgReferee<RESOLVE_EVENT_BUNDLE_NAME_ARG_INDEX>("com.ohos.photos"),
             SetArgReferee<RESOLVE_EVENT_TRACE_ID_ARG_INDEX>("traceId"), Return(E_OK)));
     Sequence sequence;
-    EXPECT_CALL(*dataSyncManager, ResetCursor(SHARED_ALBUM_BUNDLE_NAME, userId, true))
+    EXPECT_CALL(*dataSyncManager, SetNeedCheckSync(SHARED_ALBUM_BUNDLE_NAME, userId))
         .Times(resetCursor ? 1 : 0).InSequence(sequence);
     EXPECT_CALL(*dataSyncManager,
         TriggerStartSync("com.ohos.photos", userId, SyncMode::NORMAL, SyncTriggerType::CLOUD_TRIGGER,
