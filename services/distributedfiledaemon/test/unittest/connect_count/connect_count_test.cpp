@@ -399,6 +399,93 @@ HWTEST_F(ConnectCountTest, RmFileConnect_002, TestSize.Level1)
     
     GTEST_LOG_(INFO) << "RmFileConnect_002 end";
 }
+
+/**
+ * @tc.name: ConnectCountTest_RemoveConnectByNetworkId_001
+ * @tc.desc: Verify RemoveConnectByNetworkId erases matching entry and notifies offline.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(ConnectCountTest, RemoveConnectByNetworkId_001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RemoveConnectByNetworkId_001 start";
+    ConnectCount::GetInstance().AddConnect(testCallingTokenId, testNetworkId, testListener);
+    EXPECT_TRUE(ConnectCount::GetInstance().CheckCount(testNetworkId));
+
+    EXPECT_CALL(*static_cast<MockFileDfsListener *>(testListener.GetRefPtr()),
+                OnStatus(testNetworkId, ON_STATUS_OFFLINE, _, _)).Times(1);
+    ConnectCount::GetInstance().RemoveConnectByNetworkId(testNetworkId);
+
+    EXPECT_FALSE(ConnectCount::GetInstance().CheckCount(testNetworkId));
+    GTEST_LOG_(INFO) << "RemoveConnectByNetworkId_001 end";
+}
+
+/**
+ * @tc.name: ConnectCountTest_RemoveConnectByNetworkId_002
+ * @tc.desc: Verify RemoveConnectByNetworkId is no-op when no matching networkId.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(ConnectCountTest, RemoveConnectByNetworkId_002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RemoveConnectByNetworkId_002 start";
+    ConnectCount::GetInstance().AddConnect(testCallingTokenId, testNetworkId, testListener);
+    EXPECT_CALL(*static_cast<MockFileDfsListener *>(testListener.GetRefPtr()),
+                OnStatus(_, _, _, _)).Times(0);
+    ConnectCount::GetInstance().RemoveConnectByNetworkId("non-existent-network-id");
+    EXPECT_TRUE(ConnectCount::GetInstance().CheckCount(testNetworkId));
+    /* 静默清理本用例残留条目，避免 TearDown 的 RemoveAllConnect 触发 OnStatus 违反 Times(0) */
+    ConnectCount::GetInstance().RemoveConnect(testCallingTokenId, testNetworkId);
+    GTEST_LOG_(INFO) << "RemoveConnectByNetworkId_002 end";
+}
+
+/**
+ * @tc.name: ConnectCountTest_RemoveConnectByNetworkId_003
+ * @tc.desc: Verify RemoveConnectByNetworkId skips nullptr listener but still erases.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(ConnectCountTest, RemoveConnectByNetworkId_003, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RemoveConnectByNetworkId_003 start";
+    ConnectCount::GetInstance().AddConnect(testCallingTokenId, testNetworkId, nullptr);
+    EXPECT_TRUE(ConnectCount::GetInstance().CheckCount(testNetworkId));
+    ConnectCount::GetInstance().RemoveConnectByNetworkId(testNetworkId);
+    EXPECT_FALSE(ConnectCount::GetInstance().CheckCount(testNetworkId));
+    GTEST_LOG_(INFO) << "RemoveConnectByNetworkId_003 end";
+}
+
+/**
+ * @tc.name: ConnectCountTest_RemoveConnectByNetworkId_004
+ * @tc.desc: Verify RemoveConnectByNetworkId erases all matching entries (multi-match) and notifies each.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(ConnectCountTest, RemoveConnectByNetworkId_004, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "RemoveConnectByNetworkId_004 start";
+    const uint32_t tokenA = 2001;
+    const uint32_t tokenB = 2002;
+    sptr<MockFileDfsListener> listenerA = new (std::nothrow) MockFileDfsListener();
+    sptr<MockFileDfsListener> listenerB = new (std::nothrow) MockFileDfsListener();
+    ASSERT_TRUE(listenerA != nullptr && listenerB != nullptr);
+
+    ConnectCount::GetInstance().AddConnect(tokenA, testNetworkId, listenerA);
+    ConnectCount::GetInstance().AddConnect(tokenB, testNetworkId, listenerB);
+    ConnectCount::GetInstance().AddConnect(tokenA, "other-network-id", listenerA);
+    EXPECT_TRUE(ConnectCount::GetInstance().CheckCount(testNetworkId));
+
+    EXPECT_CALL(*static_cast<MockFileDfsListener *>(listenerA.GetRefPtr()),
+                OnStatus(testNetworkId, ON_STATUS_OFFLINE, _, _)).Times(1);
+    EXPECT_CALL(*static_cast<MockFileDfsListener *>(listenerB.GetRefPtr()),
+                OnStatus(testNetworkId, ON_STATUS_OFFLINE, _, _)).Times(1);
+    ConnectCount::GetInstance().RemoveConnectByNetworkId(testNetworkId);
+
+    EXPECT_FALSE(ConnectCount::GetInstance().CheckCount(testNetworkId));
+    EXPECT_TRUE(ConnectCount::GetInstance().CheckCount("other-network-id"));
+    ConnectCount::GetInstance().RemoveConnect(tokenA, "other-network-id");
+    GTEST_LOG_(INFO) << "RemoveConnectByNetworkId_004 end";
+}
 } // namespace Test
 } // namespace DistributedFile
 } // namespace Storage

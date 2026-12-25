@@ -420,6 +420,38 @@ HWTEST_F(ControlCmdParserTest, HandleRequest_UnknownType, TestSize.Level1)
     EXPECT_FALSE(ControlCmdParser::HandleRequest(inCmd, outCmd));
 }
 
+/**
+ * @tc.name: HandleRequest_PublishNotification_EmptyNetworkId
+ * @tc.desc: Verify PublishNotification rejects empty networkId before touching SystemNotifier.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(ControlCmdParserTest, HandleRequest_PublishNotification_EmptyNetworkId, TestSize.Level1)
+{
+    ControlCmd inCmd;
+    ControlCmd outCmd;
+    inCmd.msgType = ControlCmdType::CMD_PUBLISH_NOTIFICATION;
+    inCmd.networkId = "";
+    g_publishNotification = 0;
+    EXPECT_FALSE(ControlCmdParser::HandleRequest(inCmd, outCmd));
+}
+
+/**
+ * @tc.name: HandleRequest_CancelNotification_EmptyNetworkId
+ * @tc.desc: Verify CancelNotification rejects empty networkId before touching SystemNotifier.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(ControlCmdParserTest, HandleRequest_CancelNotification_EmptyNetworkId, TestSize.Level1)
+{
+    ControlCmd inCmd;
+    ControlCmd outCmd;
+    inCmd.msgType = ControlCmdType::CMD_CANCEL_NOTIFICATION;
+    inCmd.networkId = "";
+    g_cancelNotification = 0;
+    EXPECT_FALSE(ControlCmdParser::HandleRequest(inCmd, outCmd));
+}
+
 }  // namespace Test
 }  // namespace DistributedFile
 }  // namespace Storage

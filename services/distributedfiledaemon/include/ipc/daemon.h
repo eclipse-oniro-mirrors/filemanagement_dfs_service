@@ -105,6 +105,7 @@ public:
     int32_t PushAsset(int32_t userId,
                       const sptr<AssetObj> &assetObj,
                       const sptr<IAssetSendCallback> &sendCallback) override;
+    static constexpr size_t MAX_PUSH_ASSET_URI_COUNT = 500;
     int32_t RegisterAssetCallback(const sptr<IAssetRecvCallback> &recvCallback) override;
     int32_t UnRegisterAssetCallback(const sptr<IAssetRecvCallback> &recvCallback) override;
 
@@ -182,6 +183,7 @@ private:
     int32_t ChooseCopyMode(const std::string &srcUri, const std::string &dstUri, const std::string &networkId,
         const sptr<IFileTransListener> &listenerCallback, HmdfsInfo &info);
     bool CheckPushAssetParamValid(const sptr<AssetObj> &assetObj, const sptr<IAssetSendCallback> &sendCallback);
+    bool CheckPushAssetUriCount(const sptr<AssetObj> &assetObj);
     int32_t PreparePushAsset(const std::string &taskId, int32_t userId,
                              const sptr<AssetObj> &assetObj, const sptr<IAssetSendCallback> &sendCallback);
     bool CheckPathPermission(const std::string &path);

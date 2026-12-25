@@ -40,6 +40,10 @@ SystemNotifier &SystemNotifier::GetInstance()
 int32_t SystemNotifier::CreateNotification(const std::string &networkId)
 {
     LOGI("CreateNotification enter, networkId is %{public}.6s", networkId.c_str());
+    if (networkId.empty()) {
+        LOGE("CreateNotification rejected: empty networkId");
+        return ERR_BAD_VALUE;
+    }
     {
         std::shared_lock<std::shared_mutex> readLock(mutex_);
         if (notificationMap_.find(networkId) != notificationMap_.end()) {
@@ -136,6 +140,18 @@ bool SystemNotifier::IsNetworkIdConnected(const std::string &networkId)
     LOGI("IsNetworkIdConnected enter, networkId is %{public}.6s", networkId.c_str());
     std::shared_lock<std::shared_mutex> readLock(mutex_);
     return notificationMap_.find(networkId) != notificationMap_.end();
+}
+
+bool SystemNotifier::HasOtherConnectedPeer(const std::string &networkId)
+{
+    LOGI("HasOtherConnectedPeer enter, networkId is %{public}.6s", networkId.c_str());
+    std::shared_lock<std::shared_mutex> readLock(mutex_);
+    for (const auto &item : notificationMap_) {
+        if (!item.first.empty() && item.first != networkId) {
+            return true;
+        }
+    }
+    return false;
 }
 } // namespace DistributedFile
 } // namespace Storage

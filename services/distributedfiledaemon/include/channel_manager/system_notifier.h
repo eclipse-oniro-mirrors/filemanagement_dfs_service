@@ -35,6 +35,7 @@ public:
     void ClearAllConnect();
     int32_t GetNotificationMapSize();
     bool IsNetworkIdConnected(const std::string &networkId);
+    bool HasOtherConnectedPeer(const std::string &networkId);
 
 private:
     int32_t GenerateNextNotificationId();

@@ -1497,7 +1497,7 @@ void Daemon::DisconnectByRemote(const string &networkId)
         LOGE("[UMountDfsDocs] failed");
         return;
     }
-    ConnectCount::GetInstance().RemoveConnect(IPCSkeleton::GetCallingTokenID(), networkId);
+    ConnectCount::GetInstance().RemoveConnectByNetworkId(networkId);
     int32_t ret = CleanUp(networkId);
     if (ret != NO_ERROR) {
         LOGE("DisconnectByRemote disconnection failed.");
@@ -1700,6 +1700,21 @@ static bool CheckAssetComponentValid(const std::string &value, const PathGuard::
     return true;
 }
 
+bool Daemon::CheckPushAssetUriCount(const sptr<AssetObj> &assetObj)
+{
+    if (assetObj->uris_.size() > MAX_PUSH_ASSET_URI_COUNT) {
+        LOGE("push-asset uri count out of range: %{public}zu (max %{public}zu)",
+             assetObj->uris_.size(), MAX_PUSH_ASSET_URI_COUNT);
+        RadarParaInfo info = {"JudgeUriCount", ReportLevel::INTERFACE, DfxBizStage::PUSH_ASSERT,
+            DEFAULT_PKGNAME, assetObj->dstNetworkId_, E_INVAL_PARAM, "uri count out of range"};
+        RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
+        RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
+        HiAudit::GetInstance().WriteEnd("PushAsset", OHOS::FileManagement::E_INVAL_PARAM);
+        return false;
+    }
+    return true;
+}
+
 bool Daemon::CheckPushAssetParamValid(const sptr<AssetObj> &assetObj, const sptr<IAssetSendCallback> &sendCallback)
 {
     RadarParaInfo info = {"PushAsset", ReportLevel::DEFAULT, DfxBizStage::PUSH_ASSERT,
@@ -1711,6 +1726,9 @@ bool Daemon::CheckPushAssetParamValid(const sptr<AssetObj> &assetObj, const sptr
             DEFAULT_PKGNAME, "", E_NULLPTR, "param is nullptr"};
         RadarReportAdapter::GetInstance().ReportFileAccessAdapter(info);
         RadarReportAdapter::GetInstance().SetUserStatistics(FILE_ACCESS_FAIL_CNT);
+        return false;
+    }
+    if (!CheckPushAssetUriCount(assetObj)) {
         return false;
     }
     for (const auto &uri : assetObj->uris_) {

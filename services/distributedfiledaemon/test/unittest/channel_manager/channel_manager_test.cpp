@@ -484,6 +484,7 @@ HWTEST_F(ChannelManagerTest, ChannelManagerTest_OnBytesReceived_003, TestSize.Le
     EXPECT_CALL(*socketMock_, Listen(_, _, _, _)).WillOnce(Return(0));
     EXPECT_EQ(ChannelManager::GetInstance().Init(), ERR_OK);
 
+    ChannelManager::GetInstance().clientNetworkSocketMap_["valid_network"] = 1;
     // Mock a valid request
     nlohmann::json requestJson = {{"msgId", 456},
                                   {"msgType", OHOS::Storage::DistributedFile::ControlCmdType::CMD_CHECK_ALLOW_CONNECT},
@@ -1070,6 +1071,66 @@ HWTEST_F(ChannelManagerTest, ChannelManagerTest_SendRequest_007, TestSize.Level1
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
     GTEST_LOG_(INFO) << "ChannelManagerTest_SendRequest_007 end";
+}
+
+/**
+ * @tc.name: ChannelManagerTest_HandleRemoteBytes_ServerSocketFallback_001
+ * @tc.desc: Verify HandleRemoteBytes resolves networkId from serverNetworkSocketMap_ when client map misses.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(ChannelManagerTest, ChannelManagerTest_HandleRemoteBytes_ServerSocketFallback_001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "ChannelManagerTest_HandleRemoteBytes_ServerSocketFallback_001 start";
+
+    EXPECT_CALL(*socketMock_, Socket(_)).WillOnce(Return(1));
+    EXPECT_CALL(*socketMock_, Listen(_, _, _, _)).WillOnce(Return(0));
+    EXPECT_EQ(ChannelManager::GetInstance().Init(), ERR_OK);
+
+    const int32_t serverSocketId = 2001;
+    ChannelManager::GetInstance().clientNetworkSocketMap_.clear();
+    ChannelManager::GetInstance().serverNetworkSocketMap_.clear();
+    ChannelManager::GetInstance().serverNetworkSocketMap_["server-side-network"] = serverSocketId;
+
+    g_resSerializeToJson = true;
+    nlohmann::json requestJson =
+        {{"msgId", 7001}, {"msgType", ControlCmdType::CMD_CHECK_ALLOW_CONNECT}, {"msgBody", "test"}};
+    std::string jsonStr = requestJson.dump();
+
+    EXPECT_CALL(*socketMock_, SendBytes(serverSocketId, _, _)).Times(AtLeast(1));
+    ChannelManager::GetInstance().HandleRemoteBytes(jsonStr, serverSocketId);
+
+    ChannelManager::GetInstance().serverNetworkSocketMap_.clear();
+    GTEST_LOG_(INFO) << "ChannelManagerTest_HandleRemoteBytes_ServerSocketFallback_001 end";
+}
+
+/**
+ * @tc.name: ChannelManagerTest_HandleRemoteBytes_EmptyNetworkIdDrop_001
+ * @tc.desc: Verify HandleRemoteBytes drops message when peer networkId cannot be resolved from either map.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(ChannelManagerTest, ChannelManagerTest_HandleRemoteBytes_EmptyNetworkIdDrop_001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "ChannelManagerTest_HandleRemoteBytes_EmptyNetworkIdDrop_001 start";
+
+    EXPECT_CALL(*socketMock_, Socket(_)).WillOnce(Return(1));
+    EXPECT_CALL(*socketMock_, Listen(_, _, _, _)).WillOnce(Return(0));
+    EXPECT_EQ(ChannelManager::GetInstance().Init(), ERR_OK);
+
+    const int32_t unknownSocketId = 9999;
+    ChannelManager::GetInstance().clientNetworkSocketMap_.clear();
+    ChannelManager::GetInstance().serverNetworkSocketMap_.clear();
+
+    g_resSerializeToJson = true;
+    nlohmann::json requestJson =
+        {{"msgId", 7002}, {"msgType", ControlCmdType::CMD_CHECK_ALLOW_CONNECT}, {"msgBody", "test"}};
+    std::string jsonStr = requestJson.dump();
+
+    EXPECT_CALL(*socketMock_, SendBytes(_, _, _)).Times(0);
+    ChannelManager::GetInstance().HandleRemoteBytes(jsonStr, unknownSocketId);
+
+    GTEST_LOG_(INFO) << "ChannelManagerTest_HandleRemoteBytes_EmptyNetworkIdDrop_001 end";
 }
 
 } // namespace Test

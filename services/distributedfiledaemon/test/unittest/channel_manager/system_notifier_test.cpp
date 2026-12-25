@@ -196,6 +196,90 @@ HWTEST_F(SystemNotifierTest, MultipleNotifications_001, TestSize.Level1)
     GTEST_LOG_(INFO) << "MultipleNotifications_001 end";
 }
 
+/**
+ * @tc.name: SystemNotifierTest_CreateNotification_EmptyNetworkId_001
+ * @tc.desc: Verify CreateNotification rejects empty networkId.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(SystemNotifierTest, CreateNotification_EmptyNetworkId_001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "CreateNotification_EmptyNetworkId_001 start";
+    auto &notifier = SystemNotifier::GetInstance();
+    int32_t ret = notifier.CreateNotification("");
+    EXPECT_EQ(ret, ERR_BAD_VALUE);
+    EXPECT_EQ(notifier.notificationMap_.find(""), notifier.notificationMap_.end());
+    GTEST_LOG_(INFO) << "CreateNotification_EmptyNetworkId_001 end";
+}
+
+/**
+ * @tc.name: SystemNotifierTest_HasOtherConnectedPeer_001
+ * @tc.desc: Verify HasOtherConnectedPeer returns false on empty map.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(SystemNotifierTest, HasOtherConnectedPeer_001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "HasOtherConnectedPeer_001 start";
+    auto &notifier = SystemNotifier::GetInstance();
+    notifier.notificationMap_.clear();
+    EXPECT_FALSE(notifier.HasOtherConnectedPeer(testNetworkId));
+    GTEST_LOG_(INFO) << "HasOtherConnectedPeer_001 end";
+}
+
+/**
+ * @tc.name: SystemNotifierTest_HasOtherConnectedPeer_002
+ * @tc.desc: Verify HasOtherConnectedPeer returns false when only self connected.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(SystemNotifierTest, HasOtherConnectedPeer_002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "HasOtherConnectedPeer_002 start";
+    auto &notifier = SystemNotifier::GetInstance();
+    notifier.notificationMap_.clear();
+    notifier.notificationMap_[testNetworkId] = 1;
+    EXPECT_FALSE(notifier.HasOtherConnectedPeer(testNetworkId));
+    notifier.notificationMap_.clear();
+    GTEST_LOG_(INFO) << "HasOtherConnectedPeer_002 end";
+}
+
+/**
+ * @tc.name: SystemNotifierTest_HasOtherConnectedPeer_003
+ * @tc.desc: Verify HasOtherConnectedPeer returns true when another peer exists.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(SystemNotifierTest, HasOtherConnectedPeer_003, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "HasOtherConnectedPeer_003 start";
+    auto &notifier = SystemNotifier::GetInstance();
+    notifier.notificationMap_.clear();
+    notifier.notificationMap_[testNetworkId] = 1;
+    notifier.notificationMap_["other-peer-network-id"] = 2;
+    EXPECT_TRUE(notifier.HasOtherConnectedPeer(testNetworkId));
+    notifier.notificationMap_.clear();
+    GTEST_LOG_(INFO) << "HasOtherConnectedPeer_003 end";
+}
+
+/**
+ * @tc.name: SystemNotifierTest_HasOtherConnectedPeer_004
+ * @tc.desc: Verify HasOtherConnectedPeer skips empty key and self.
+ * @tc.type: FUNC
+ * @tc.require: I9JXPR
+ */
+HWTEST_F(SystemNotifierTest, HasOtherConnectedPeer_004, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "HasOtherConnectedPeer_004 start";
+    auto &notifier = SystemNotifier::GetInstance();
+    notifier.notificationMap_.clear();
+    notifier.notificationMap_[testNetworkId] = 1;
+    notifier.notificationMap_[""] = 2;
+    EXPECT_FALSE(notifier.HasOtherConnectedPeer(testNetworkId));
+    notifier.notificationMap_.clear();
+    GTEST_LOG_(INFO) << "HasOtherConnectedPeer_004 end";
+}
+
 } // namespace Test
 } // namespace DistributedFile
 } // namespace Storage

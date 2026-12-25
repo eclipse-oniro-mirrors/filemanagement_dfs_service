@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include "all_connect_manager_mock.h"
+#include "asset_callback_manager.h"
 #include "daemon_execute.h"
 #include "daemon_mock.h"
 #include "device_manager_impl.h"
@@ -653,5 +654,95 @@ HWTEST_F(DaemonExecuteTest, DaemonExecute_ExecutePushAsset_003, TestSize.Level1)
     auto event = AppExecFwk::InnerEvent::Get();
     EXPECT_NO_THROW(daemonExecute_->ExecutePushAsset(event));
     GTEST_LOG_(INFO) << "DaemonExecute_ExecutePushAsset_003 end";
+}
+
+/**
+ * @tc.name: DaemonExecute_RejectIfUriCountInvalid_001
+ * @tc.desc: verify RejectIfUriCountInvalid returns true when assetObj is nullptr.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DaemonExecuteTest, DaemonExecute_RejectIfUriCountInvalid_001, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_001 begin";
+    ASSERT_NE(daemonExecute_, nullptr);
+    sptr<AssetObj> assetObj = nullptr;
+    EXPECT_TRUE(daemonExecute_->RejectIfUriCountInvalid(assetObj));
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_001 end";
+}
+
+/**
+ * @tc.name: DaemonExecute_RejectIfUriCountInvalid_002
+ * @tc.desc: verify RejectIfUriCountInvalid returns true when uris_ is empty.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DaemonExecuteTest, DaemonExecute_RejectIfUriCountInvalid_002, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_002 begin";
+    ASSERT_NE(daemonExecute_, nullptr);
+    sptr<AssetObj> assetObj = new (std::nothrow) AssetObj();
+    ASSERT_TRUE(assetObj != nullptr);
+    assetObj->srcBundleName_ = "com.example.app";
+    assetObj->sessionId_ = "session_001";
+    EXPECT_TRUE(daemonExecute_->RejectIfUriCountInvalid(assetObj));
+    AssetCallbackManager::GetInstance().RemoveSendCallback(assetObj->srcBundleName_ + assetObj->sessionId_);
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_002 end";
+}
+
+/**
+ * @tc.name: DaemonExecute_RejectIfUriCountInvalid_003
+ * @tc.desc: verify RejectIfUriCountInvalid returns true when uris_ size exceeds cap.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DaemonExecuteTest, DaemonExecute_RejectIfUriCountInvalid_003, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_003 begin";
+    ASSERT_NE(daemonExecute_, nullptr);
+    sptr<AssetObj> assetObj = new (std::nothrow) AssetObj();
+    ASSERT_TRUE(assetObj != nullptr);
+    assetObj->srcBundleName_ = "com.example.app";
+    assetObj->sessionId_ = "session_002";
+    std::vector<std::string> uris(Daemon::MAX_PUSH_ASSET_URI_COUNT + 1, "file://com.example.app/x");
+    assetObj->uris_ = uris;
+    EXPECT_TRUE(daemonExecute_->RejectIfUriCountInvalid(assetObj));
+    AssetCallbackManager::GetInstance().RemoveSendCallback(assetObj->srcBundleName_ + assetObj->sessionId_);
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_003 end";
+}
+
+/**
+ * @tc.name: DaemonExecute_RejectIfUriCountInvalid_004
+ * @tc.desc: verify RejectIfUriCountInvalid returns false when uris_ size within cap.
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DaemonExecuteTest, DaemonExecute_RejectIfUriCountInvalid_004, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_004 begin";
+    ASSERT_NE(daemonExecute_, nullptr);
+    sptr<AssetObj> assetObj = new (std::nothrow) AssetObj();
+    ASSERT_TRUE(assetObj != nullptr);
+    assetObj->uris_.push_back("file://com.example.app/data/storage/el2/distributedfiles/docs/1.txt");
+    EXPECT_FALSE(daemonExecute_->RejectIfUriCountInvalid(assetObj));
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_004 end";
+}
+
+/**
+ * @tc.name: DaemonExecute_RejectIfUriCountInvalid_005
+ * @tc.desc: verify RejectIfUriCountInvalid returns false at boundary (size == cap).
+ * @tc.type: FUNC
+ * @tc.require:
+ */
+HWTEST_F(DaemonExecuteTest, DaemonExecute_RejectIfUriCountInvalid_005, TestSize.Level1)
+{
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_005 begin";
+    ASSERT_NE(daemonExecute_, nullptr);
+    sptr<AssetObj> assetObj = new (std::nothrow) AssetObj();
+    ASSERT_TRUE(assetObj != nullptr);
+    std::vector<std::string> uris(Daemon::MAX_PUSH_ASSET_URI_COUNT, "file://com.example.app/x");
+    assetObj->uris_ = uris;
+    EXPECT_FALSE(daemonExecute_->RejectIfUriCountInvalid(assetObj));
+    GTEST_LOG_(INFO) << "DaemonExecute_RejectIfUriCountInvalid_005 end";
 }
 } // namespace OHOS::Storage::DistributedFile::Test

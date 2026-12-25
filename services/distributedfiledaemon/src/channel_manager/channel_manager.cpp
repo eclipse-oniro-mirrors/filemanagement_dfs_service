@@ -459,6 +459,25 @@ bool ChannelManager::OnNegotiate2(int32_t socket,
     return SoftBusPermissionCheck::CheckSinkPermission(callerAccountInfo);
 }
 
+std::string ChannelManager::ResolvePeerNetworkId(int32_t socketId)
+{
+    {
+        std::shared_lock<std::shared_mutex> readLock(clientMutex_);
+        for (const auto &item : clientNetworkSocketMap_) {
+            if (item.second == socketId) {
+                return item.first;
+            }
+        }
+    }
+    std::shared_lock<std::shared_mutex> readLock(serverMutex_);
+    for (const auto &item : serverNetworkSocketMap_) {
+        if (item.second == socketId) {
+            return item.first;
+        }
+    }
+    return "";
+}
+
 void ChannelManager::HandleRemoteBytes(const std::string &jsonStr, int32_t socketId)
 {
     ControlCmd inCmd;
@@ -467,15 +486,7 @@ void ChannelManager::HandleRemoteBytes(const std::string &jsonStr, int32_t socke
         return;
     }
 
-    {
-        std::shared_lock<std::shared_mutex> readLock(clientMutex_);
-        for (const auto &item : clientNetworkSocketMap_) {
-            if (item.second == socketId) {
-                inCmd.networkId = item.first;
-                break;
-            }
-        }
-    }
+    inCmd.networkId = ResolvePeerNetworkId(socketId);
 
     if (inCmd.msgType == ControlCmdType::CMD_MSG_RESPONSE) {
         LOGI("remote bytes type is response.");
@@ -491,6 +502,11 @@ void ChannelManager::HandleRemoteBytes(const std::string &jsonStr, int32_t socke
             return;
         }
         LOGE("msgId not found in pendingResponses_ %{public}d", msgId);
+        return;
+    }
+    if (inCmd.networkId.empty()) {
+        LOGE("HandleRemoteBytes cannot resolve peer networkId from socketId %{public}d, drop msgType %{public}d",
+             socketId, inCmd.msgType);
         return;
     }
 
