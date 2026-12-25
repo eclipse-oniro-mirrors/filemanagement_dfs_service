@@ -179,6 +179,11 @@ ohos_shared_library("cloudsync_sa") {
     "LOG_TAG=\"CLOUDSYNC_SA\"",
   ]
 
+  if (dfs_service_feature_enable_cloud_disk) {
+    sources += [ "src/cycle_task/tasks/placeholder_statistics_report_task.cpp" ]
+    defines += [ "SUPPORT_CLOUD_DISK_SERVICE" ]
+  }
+
   deps = [
     ":cloud_sync_service_interface",
     "${clouddisk_database_path}:clouddisk_database",
@@ -317,6 +322,11 @@ ohos_static_library("cloudsync_sa_static") {
     "LOG_DOMAIN=0xD004307",
     "LOG_TAG=\"CLOUDSYNC_SA\"",
   ]
+
+  if (dfs_service_feature_enable_cloud_disk) {
+    sources += [ "src/cycle_task/tasks/placeholder_statistics_report_task.cpp" ]
+    defines += [ "SUPPORT_CLOUD_DISK_SERVICE" ]
+  }
 
   deps = [
     ":cloud_sync_service_interface",

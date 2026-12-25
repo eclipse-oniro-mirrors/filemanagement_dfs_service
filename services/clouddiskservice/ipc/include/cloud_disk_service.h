@@ -32,6 +32,9 @@
 #include "nocopyable.h"
 #include "refbase.h"
 #include "system_ability.h"
+#ifdef SUPPORT_CLOUD_DISK_SERVICE
+#include "timer.h"
+#endif
 
 namespace OHOS {
 namespace FileManagement {
@@ -116,6 +119,9 @@ private:
     static sptr<CloudDiskService> instance_;
     void DelayUnloadSa();
     void CancelPendingUnload();
+#ifdef SUPPORT_CLOUD_DISK_SERVICE
+    std::unique_ptr<Utils::Timer> statisticTimer_;
+#endif
     ffrt::queue unloadQueue_{"clouddiskUnloadQueue"};
     ffrt::task_handle unloadTaskHandle_{};
     ffrt::mutex unloadMutex_;

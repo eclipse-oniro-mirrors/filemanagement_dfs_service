@@ -30,6 +30,9 @@
 #include "tasks/periodic_check_task.h"
 #include "tasks/periodic_chown_task.h"
 #include "tasks/periodic_clean_task.h"
+#ifdef SUPPORT_CLOUD_DISK_SERVICE
+#include "tasks/placeholder_statistics_report_task.h"
+#endif
 #include "tasks/report_statistics_task.h"
 #include "tasks/save_subscription_task.h"
 #include "utils_log.h"
@@ -81,6 +84,9 @@ void CycleTaskRunner::InitTasks()
     cycleTasks_.emplace_back(std::make_shared<DatabaseBackupTask>(dataSyncManager_));
     cycleTasks_.emplace_back(std::make_shared<DatabaseSupplementTask>(dataSyncManager_));
     cycleTasks_.emplace_back(std::make_shared<DecompressGainsReportTask>(dataSyncManager_));
+#ifdef SUPPORT_CLOUD_DISK_SERVICE
+    cycleTasks_.emplace_back(std::make_shared<PlaceholderStatisticsReportTask>(dataSyncManager_));
+#endif
     cycleTasks_.emplace_back(std::make_shared<PeriodicChownTask>(dataSyncManager_));
 
     // do periodic check task last

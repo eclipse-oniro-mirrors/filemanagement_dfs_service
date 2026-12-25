@@ -18,6 +18,7 @@ ohos_unittest("cloud_disk_service_static_test") {
   module_out_path = "dfs_service/dfs_service"
 
   sources = [
+    "${distributedfile_path}/test/unittests/clouddiskservice/mock/placeholder_statistic_mock.cpp",
     "${distributedfile_path}/test/mock/message_parcel_mock.cpp",
     "${distributedfile_path}/frameworks/native/clouddiskservice_kit_inner/src/cloud_disk_common.cpp",
     "${distributedfile_path}/test/mock/system_ability_manager_client_mock.cpp",
@@ -65,9 +66,12 @@ ohos_unittest("cloud_disk_service_static_test") {
     "${distributedfile_path}/utils/dentry/include",
   ]
 
-  deps = []
+  deps = [
+    "${innerkits_native_path}/cloud_file_kit_inner:cloudfile_kit_core",
+  ]
 
   external_deps = [
+    "hisysevent:libhisysevent",
     "ability_runtime:ability_manager",
     "c_utils:utils",
     "common_event_service:cesfwk_innerkits",
@@ -209,7 +213,9 @@ ohos_unittest("cloud_disk_service_callback_manager_test") {
     "${distributedfile_path}/utils/dentry/include",
   ]
 
-  deps = []
+  deps = [
+    "${innerkits_native_path}/cloud_file_kit_inner:cloudfile_kit_core",
+  ]
 
   external_deps = [
     "ability_runtime:ability_manager",
@@ -439,6 +445,7 @@ ohos_unittest("cloud_disk_service_test") {
   module_out_path = "dfs_service/dfs_service"
 
   sources = [
+    "${distributedfile_path}/test/unittests/clouddiskservice/mock/placeholder_statistic_mock.cpp",
     "${distributedfile_path}/frameworks/native/clouddiskservice_kit_inner/src/cloud_disk_common.cpp",
     "${distributedfile_path}/test/unittests/clouddiskservice/mock/cloud_disk_service_access_token_mock.cpp",
     "${distributedfile_path}/test/unittests/clouddiskservice/mock/cloud_disk_service_stub.cpp",
@@ -473,9 +480,12 @@ ohos_unittest("cloud_disk_service_test") {
     "${distributedfile_path}/utils/ioctl/include",
   ]
 
-  deps = []
+  deps = [
+    "${innerkits_native_path}/cloud_file_kit_inner:cloudfile_kit_core",
+  ]
 
   external_deps = [
+    "hisysevent:libhisysevent",
     "ability_runtime:ability_manager",
     "c_utils:utils",
     "common_event_service:cesfwk_innerkits",
@@ -1022,6 +1032,7 @@ ohos_unittest("placeholder_dehydrate_count_test") {
   module_out_path = "dfs_service/dfs_service"
 
   sources = [
+    "${distributedfile_path}/test/unittests/clouddiskservice/mock/placeholder_statistic_mock.cpp",
     "${distributedfile_path}/frameworks/native/clouddiskservice_kit_inner/src/cloud_disk_common.cpp",
     "${distributedfile_path}/test/mock/message_parcel_mock.cpp",
     "${distributedfile_path}/test/mock/system_ability_manager_client_mock.cpp",
@@ -1065,9 +1076,12 @@ ohos_unittest("placeholder_dehydrate_count_test") {
     "${distributedfile_path}/utils/dentry/include",
   ]
 
-  deps = []
+  deps = [
+    "${innerkits_native_path}/cloud_file_kit_inner:cloudfile_kit_core",
+  ]
 
   external_deps = [
+    "hisysevent:libhisysevent",
     "ability_runtime:ability_manager",
     "c_utils:utils",
     "common_event_service:cesfwk_innerkits",
