@@ -20,6 +20,7 @@
 #include "async_work.h"
 #include "cloud_sync_manager.h"
 #include "dfs_error.h"
+#include "emulator_api_guard.h"
 #include "utils_log.h"
 #include "uv.h"
 
@@ -28,8 +29,6 @@ using namespace FileManagement::LibN;
 using namespace std;
 
 static const int64_t PERCENT = 100;
-static const int32_t TOP_NUM = 10000;
-static const int DEC = 10;
 const int32_t ARGS_ONE = 1;
 
 struct VersionParams {
@@ -55,6 +54,10 @@ napi_value FileVersionNapi::Constructor(napi_env env, napi_callback_info info)
     }
     return funcArg.GetThisVar();
 }
+
+#ifndef EMULATOR_TARGET_PLATFORM
+static const int32_t TOP_NUM = 10000;
+static const int DEC = 10;
 
 static NVal AsyncComplete(const napi_env &env, const vector<HistoryVersion> &list)
 {
@@ -406,6 +409,37 @@ napi_value FileVersionNapi::ClearFileConflict(napi_env env, napi_callback_info i
     auto asyncWork = GetPromiseOrCallBackWork(env, funcArg, static_cast<size_t>(NARG_CNT::TWO), taskName);
     return asyncWork == nullptr ? nullptr : asyncWork->Schedule(procedureName, cbExec, cbCompl).val_;
 }
+#else
+napi_value FileVersionNapi::GetHistoryVersionList(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileVersionNapi::DownloadHistoryVersion(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileVersionNapi::ReplaceFileWithHistoryVersion(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileVersionNapi::IsConflict(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileVersionNapi::ClearFileConflict(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+#endif
 
 bool FileVersionNapi::Export()
 {

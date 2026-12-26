@@ -26,6 +26,7 @@
 #include "cloud_sync_napi.h"
 #include "dfs_error.h"
 #include "dfsu_access_token_helper.h"
+#include "emulator_api_guard.h"
 #include "securec.h"
 #include "uri.h"
 #include "utils_log.h"
@@ -33,6 +34,106 @@
 namespace OHOS::FileManagement::CloudSync {
 using namespace FileManagement::LibN;
 using namespace std;
+
+void CloudSyncNapi::SetClassName(const std::string classname)
+{
+    className_ = classname;
+}
+
+std::string CloudSyncNapi::GetClassName()
+{
+    return className_;
+}
+
+bool CloudSyncNapi::ToExport(std::vector<napi_property_descriptor> props)
+{
+    std::string className = GetClassName();
+    auto [succ, classValue] =
+        NClass::DefineClass(exports_.env_, className, Constructor, std::move(props));
+    if (!succ) {
+        NError(E_GETRESULT).ThrowErr(exports_.env_);
+        LOGE("Failed to define CloudSyncNapi class");
+        return false;
+    }
+
+    succ = NClass::SaveClass(exports_.env_, className, classValue);
+    if (!succ) {
+        NError(E_GETRESULT).ThrowErr(exports_.env_);
+        LOGE("Failed to save CloudSyncNapi class");
+        return false;
+    }
+
+    return exports_.AddProp(className, classValue);
+}
+
+bool CloudSyncNapi::Export()
+{
+    std::vector<napi_property_descriptor> props = {
+        NVal::DeclareNapiFunction("on", OnCallback),
+        NVal::DeclareNapiFunction("off", OffCallback),
+        NVal::DeclareNapiFunction("start", Start),
+        NVal::DeclareNapiFunction("startWithType", StartWithType),
+        NVal::DeclareNapiFunction("stop", Stop),
+        NVal::DeclareNapiFunction("getCoreFileSyncState", GetCoreFileSyncState),
+        NVal::DeclareNapiFunction("getFileSyncState", GetFileSyncState),
+        NVal::DeclareNapiFunction("optimizeStorage", OptimizeStorage),
+        NVal::DeclareNapiFunction("startOptimizeSpace", StartOptimizeStorage),
+        NVal::DeclareNapiFunction("stopOptimizeSpace", StopOptimizeStorage),
+    };
+    std::string className = GetClassName();
+    auto [succ, classValue] =
+        NClass::DefineClass(exports_.env_, className, CloudSyncNapi::Constructor, std::move(props));
+    if (!succ) {
+        NError(E_GETRESULT).ThrowErr(exports_.env_);
+        LOGE("Failed to define GallerySync class");
+        return false;
+    }
+
+    succ = NClass::SaveClass(exports_.env_, className, classValue);
+    if (!succ) {
+        NError(E_GETRESULT).ThrowErr(exports_.env_);
+        LOGE("Failed to save GallerySync class");
+        return false;
+    }
+
+    return exports_.AddProp(className, classValue);
+}
+
+napi_value CloudSyncNapi::Constructor(napi_env env, napi_callback_info info)
+{
+    NFuncArg funcArg(env, info);
+    if (!funcArg.InitArgs(NARG_CNT::ZERO, NARG_CNT::ONE)) {
+        LOGE("Number of arguments unmatched");
+        NError(E_PARAMS).ThrowErr(env);
+        return nullptr;
+    }
+    auto bundleEntity = make_unique<BundleEntity>();
+
+    if (funcArg.GetArgc() == NARG_CNT::ONE) {
+        auto [succ, bundleName, ignore] = NVal(env, funcArg[(int)NARG_POS::FIRST]).ToUTF8String();
+        if (!succ || bundleName.get() == string("")) {
+            LOGE("Failed to get bundle name");
+            NError(E_PARAMS).ThrowErr(env);
+            return nullptr;
+        }
+        bundleEntity->callbackInfo.bundleName = string(bundleName.get());
+        bundleEntity->uploadCallbackInfo.bundleName = string(bundleName.get());
+        LOGI("init with bundleName");
+    }
+
+    LOGD("Constructor callbackId:%{private}s, bundleName:%{public}s.",
+        bundleEntity->callbackInfo.callbackId.c_str(), bundleEntity->callbackInfo.bundleName.c_str());
+
+    if (!NClass::SetEntityFor<BundleEntity>(env, funcArg.GetThisVar(), move(bundleEntity))) {
+        LOGE("Failed to set file entity");
+        NError(E_PARAMS).ThrowErr(env);
+        return nullptr;
+    }
+
+    return funcArg.GetThisVar();
+}
+
+#ifndef EMULATOR_TARGET_PLATFORM
 const int32_t PARAM0 = 0;
 static const unsigned int READ_SIZE = 1024;
 // The data size is consistent with IPC
@@ -313,40 +414,6 @@ string CloudSyncNapi::GetBundleName(const napi_env &env, const NFuncArg &funcArg
         bundleName = bundleEntity->callbackInfo.bundleName;
     }
     return bundleName;
-}
-
-napi_value CloudSyncNapi::Constructor(napi_env env, napi_callback_info info)
-{
-    NFuncArg funcArg(env, info);
-    if (!funcArg.InitArgs(NARG_CNT::ZERO, NARG_CNT::ONE)) {
-        LOGE("Number of arguments unmatched");
-        NError(E_PARAMS).ThrowErr(env);
-        return nullptr;
-    }
-    auto bundleEntity = make_unique<BundleEntity>();
-
-    if (funcArg.GetArgc() == NARG_CNT::ONE) {
-        auto [succ, bundleName, ignore] = NVal(env, funcArg[(int)NARG_POS::FIRST]).ToUTF8String();
-        if (!succ || bundleName.get() == string("")) {
-            LOGE("Failed to get bundle name");
-            NError(E_PARAMS).ThrowErr(env);
-            return nullptr;
-        }
-        bundleEntity->callbackInfo.bundleName = string(bundleName.get());
-        bundleEntity->uploadCallbackInfo.bundleName = string(bundleName.get());
-        LOGI("init with bundleName");
-    }
-
-    LOGD("Constructor callbackId:%{private}s, bundleName:%{public}s.",
-        bundleEntity->callbackInfo.callbackId.c_str(), bundleEntity->callbackInfo.bundleName.c_str());
-
-    if (!NClass::SetEntityFor<BundleEntity>(env, funcArg.GetThisVar(), move(bundleEntity))) {
-        LOGE("Failed to set file entity");
-        NError(E_PARAMS).ThrowErr(env);
-        return nullptr;
-    }
-
-    return funcArg.GetThisVar();
 }
 
 bool CloudSyncNapi::InitArgsOnCallback(const napi_env &env, NFuncArg &funcArg)
@@ -886,70 +953,6 @@ napi_value CloudSyncNapi::UnregisterChange(napi_env env, napi_callback_info info
     }
 
     return UnregisterFromObs(env, uri.get());
-}
-
-void CloudSyncNapi::SetClassName(const std::string classname)
-{
-    className_ = classname;
-}
-
-std::string CloudSyncNapi::GetClassName()
-{
-    return className_;
-}
-
-bool CloudSyncNapi::ToExport(std::vector<napi_property_descriptor> props)
-{
-    std::string className = GetClassName();
-    auto [succ, classValue] =
-        NClass::DefineClass(exports_.env_, className, Constructor, std::move(props));
-    if (!succ) {
-        NError(E_GETRESULT).ThrowErr(exports_.env_);
-        LOGE("Failed to define CloudSyncNapi class");
-        return false;
-    }
-
-    succ = NClass::SaveClass(exports_.env_, className, classValue);
-    if (!succ) {
-        NError(E_GETRESULT).ThrowErr(exports_.env_);
-        LOGE("Failed to save CloudSyncNapi class");
-        return false;
-    }
-
-    return exports_.AddProp(className, classValue);
-}
-
-bool CloudSyncNapi::Export()
-{
-    std::vector<napi_property_descriptor> props = {
-        NVal::DeclareNapiFunction("on", OnCallback),
-        NVal::DeclareNapiFunction("off", OffCallback),
-        NVal::DeclareNapiFunction("start", Start),
-        NVal::DeclareNapiFunction("startWithType", StartWithType),
-        NVal::DeclareNapiFunction("stop", Stop),
-        NVal::DeclareNapiFunction("getCoreFileSyncState", GetCoreFileSyncState),
-        NVal::DeclareNapiFunction("getFileSyncState", GetFileSyncState),
-        NVal::DeclareNapiFunction("optimizeStorage", OptimizeStorage),
-        NVal::DeclareNapiFunction("startOptimizeSpace", StartOptimizeStorage),
-        NVal::DeclareNapiFunction("stopOptimizeSpace", StopOptimizeStorage),
-    };
-    std::string className = GetClassName();
-    auto [succ, classValue] =
-        NClass::DefineClass(exports_.env_, className, CloudSyncNapi::Constructor, std::move(props));
-    if (!succ) {
-        NError(E_GETRESULT).ThrowErr(exports_.env_);
-        LOGE("Failed to define GallerySync class");
-        return false;
-    }
-
-    succ = NClass::SaveClass(exports_.env_, className, classValue);
-    if (!succ) {
-        NError(E_GETRESULT).ThrowErr(exports_.env_);
-        LOGE("Failed to save GallerySync class");
-        return false;
-    }
-
-    return exports_.AddProp(className, classValue);
 }
 
 int32_t CloudSyncNapi::HandOptimizeStorageParams(napi_env env, napi_callback_info info, NFuncArg &funcArg,
@@ -1614,5 +1617,78 @@ void CloudNotifyObserver::OnchangeExt(const AAFwk::ChangeInfo &changeInfo)
     listener.strUri = uri_;
     listObj_.OnChange(listener, ref_);
 }
+#else
+napi_value CloudSyncNapi::OnCallback(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::OffCallback(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::Start(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::StartWithType(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::Stop(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::RegisterChange(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::UnregisterChange(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::StartOptimizeStorage(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::StopOptimizeStorage(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::OptimizeStorage(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::GetFileSyncState(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudSyncNapi::GetCoreFileSyncState(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+#endif
 
 } // namespace OHOS::FileManagement::CloudSync

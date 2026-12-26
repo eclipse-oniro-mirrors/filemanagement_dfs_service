@@ -27,6 +27,7 @@
 #include "cloud_sync_manager.h"
 #include "cloud_sync_napi.h"
 #include "dfs_error.h"
+#include "emulator_api_guard.h"
 #include "utils_log.h"
 #include "uv.h"
 
@@ -38,6 +39,7 @@ struct SyncTimeArg {
     int64_t time = 0;
 };
 
+#ifndef EMULATOR_TARGET_PLATFORM
 napi_value FileSyncNapi::GetLastSyncTime(napi_env env, napi_callback_info info)
 {
     LOGI("GetLastSyncTime Start");
@@ -574,6 +576,67 @@ void CloudUploadCallbackImpl::DeleteReferenceAsync()
         LOGE("Failed to execute libuv work queue, status: %{public}d", status);
     }
 }
+#else
+napi_value FileSyncNapi::GetLastSyncTime(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::OnCallback(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::OffCallback(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::Start(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::Stop(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::GetUploadList(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::PauseUpload(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::ResumeUpload(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::RegisterUploadProgress(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value FileSyncNapi::UnRegisterUploadProgress(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+#endif
 
 struct SyncStateArg {
     vector<int32_t> stateList{};
