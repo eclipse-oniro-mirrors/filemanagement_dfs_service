@@ -59,6 +59,8 @@ pub(super) enum CloudDiskServiceIpcCode {
     RegisterProgressCallbackInner = 24,
     UnregisterProgressCallbackInner = 25,
     GetPlaceholderStateInner = 26,
+    RegisterSyncFolderChangesWithEventsInner = 27,
+    GetSyncFolderChangesWithEventsInner = 28,
 }
 
 impl TryFrom<u32> for CloudDiskServiceIpcCode {
@@ -92,6 +94,8 @@ impl TryFrom<u32> for CloudDiskServiceIpcCode {
             24 => Ok(Self::RegisterProgressCallbackInner),
             25 => Ok(Self::UnregisterProgressCallbackInner),
             26 => Ok(Self::GetPlaceholderStateInner),
+            27 => Ok(Self::RegisterSyncFolderChangesWithEventsInner),
+            28 => Ok(Self::GetSyncFolderChangesWithEventsInner),
             _ => Err(IpcStatusCode::Failed),
         }
     }
@@ -167,5 +171,19 @@ pub(crate) trait ICloudDiskService {
         sync_folder: &str,
         relative_path: &str,
         result: &mut i32,
+    ) -> i32;
+    fn register_sync_folder_changes_with_events_inner(
+        &self,
+        sync_folder: &str,
+        operation_types: &[u64],
+        remote: &RemoteObj,
+    ) -> i32;
+    fn get_sync_folder_changes_with_events_inner(
+        &self,
+        sync_folder: &str,
+        count: u64,
+        start_usn: u64,
+        operation_types: &[u64],
+        result: &mut ChangesResult,
     ) -> i32;
 }

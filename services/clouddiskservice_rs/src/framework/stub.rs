@@ -244,6 +244,40 @@ impl CloudDiskService {
                 let ret = self.get_placeholder_state_inner(&folder, &relative_path, &mut result);
                 write_result(reply, ret, &result)
             }
+            RegisterSyncFolderChangesWithEventsInner => {
+                let folder = data.read_string16()?;
+                let mut operation_types = Vec::new();
+                for _ in 0..read_count(data)? {
+                    operation_types.push(data.read()?);
+                }
+                let remote = data.read_remote()?;
+                write_status(
+                    reply,
+                    self.register_sync_folder_changes_with_events_inner(
+                        &folder,
+                        &operation_types,
+                        &remote,
+                    ),
+                )
+            }
+            GetSyncFolderChangesWithEventsInner => {
+                let folder = data.read_string16()?;
+                let count = data.read()?;
+                let start_usn = data.read()?;
+                let mut operation_types = Vec::new();
+                for _ in 0..read_count(data)? {
+                    operation_types.push(data.read()?);
+                }
+                let mut result = ChangesResult::default();
+                let ret = self.get_sync_folder_changes_with_events_inner(
+                    &folder,
+                    count,
+                    start_usn,
+                    &operation_types,
+                    &mut result,
+                );
+                write_result(reply, ret, &result)
+            }
         }
     }
 }

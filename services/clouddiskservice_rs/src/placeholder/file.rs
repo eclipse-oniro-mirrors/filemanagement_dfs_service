@@ -122,10 +122,12 @@ pub(crate) fn create(
 }
 
 fn set_attributes(file: &File, info: &PlaceholderInfo, custom_data: &[u8]) -> Result<(), i32> {
-    file.set_len(info.logical_size)
-        .map_err(|err| file_error("set_size", &err))?;
+    // Set placeholder state before size: a newly created file must be identified as a
+    // placeholder before its logical size is set, matching the C++ attribute order.
     file_state::set_new_placeholder_state(file.as_fd())
         .map_err(|err| file_error("set_state", &err))?;
+    file.set_len(info.logical_size)
+        .map_err(|err| file_error("set_size", &err))?;
     set_custom_info(file, custom_data)?;
     set_times(file, info)
 }
@@ -369,13 +371,28 @@ impl ExistingFile {
         let _guard = self.lock_idle()?;
         let file = self.open(true, file_error)?;
         require_placeholder(&file)?;
+        // Two-step transition 3/2/1 -> 1 -> 0: lower the state before dropping content
+        // so observers never see a hydrated state over an empty file.
+        let old = write_state(&file, UNHYDRATED)?;
+        if old > FULLY_HYDRATED {
+            error!("[ConvertPlaceholderToFile] invalid previous state={}", @public(old));
+            return Err(E_INVALID_PLACEHOLDER_STATE);
+        }
+        // Uncounted states (FULLY_HYDRATED) become counted at UNHYDRATED.
+        if !file_state::is_counted(old) {
+            file_state::adjust_ancestors(&self.mount_root, &self.path, true);
+            self.refresh_dentry(UNHYDRATED);
+        }
         file.set_len(0)
             .map_err(|err| file_error("truncate", &err))?;
-        let old = write_state(&file, NONE)?;
-        if file_state::is_counted(old) {
+        file.sync_all()
+            .map_err(|err| file_error("sync_content", &err))?;
+        // Final step: set to NONE and decrease the count for the now-counted placeholder.
+        let intermediate = write_state(&file, NONE)?;
+        if file_state::is_counted(intermediate) {
             file_state::adjust_ancestors(&self.mount_root, &self.path, false);
-            self.refresh_dentry(NONE);
         }
+        self.refresh_dentry(NONE);
         Ok(())
     }
 

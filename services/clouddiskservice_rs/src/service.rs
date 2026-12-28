@@ -18,6 +18,7 @@
 //! Sync-folder registration, change callbacks/history and file sync states use
 //! the Rust implementation, as do placeholder file operations.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -296,10 +297,12 @@ impl CloudDiskService {
             Ok(path) => path,
             Err(ret) => return ret,
         };
-        sync_folder_manager::remove_placeholder_files_batch(&mnt_path);
         let index = sync_folder_manager::dentry_hash(path);
+        PlaceholderTaskManager::get_instance().begin_unregister_sync_folder(index);
+        sync_folder_manager::remove_placeholder_files_batch(&mnt_path);
         let Some(value) = CloudDiskSyncFolder::get_instance().get_sync_folder_value_by_index(index)
         else {
+            PlaceholderTaskManager::get_instance().end_unregister_sync_folder(index);
             error!("[UnregisterForSa] sync folder not registered, index={}", @public(index));
             return E_SYNC_FOLDER_NOT_REGISTERED;
         };
@@ -307,6 +310,7 @@ impl CloudDiskService {
         CloudDiskServiceCallbackManager::get_instance()
             .unregister_sync_folder_map(&value.bundle_name, index);
         PlaceholderCallbackManager::get_instance().clear_by_sync_folder(&value.bundle_name, index);
+        PlaceholderTaskManager::get_instance().end_unregister_sync_folder(index);
         info!("[UnregisterForSa] finished, index={}, bundle_name={}", @public(index), @private(&value.bundle_name));
         E_OK
     }
@@ -973,10 +977,13 @@ impl ICloudDiskService for CloudDiskService {
             error!("[unregister_sync_folder_inner] unregister cache failed, ret={}", @public(ret));
             return ret;
         }
+        CloudDiskSyncFolder::get_instance().delete_sync_folder(index);
         CloudDiskServiceCallbackManager::get_instance()
             .unregister_sync_folder_map(bundle_name, index);
         PlaceholderCallbackManager::get_instance().clear_by_sync_folder(bundle_name, index);
+        PlaceholderTaskManager::get_instance().begin_unregister_sync_folder(index);
         sync_folder_manager::remove_placeholder_files_batch(&mnt_path);
+        PlaceholderTaskManager::get_instance().end_unregister_sync_folder(index);
         self.unload_sa();
         info!("[unregister_sync_folder_inner] finished, index={}", @public(index));
         E_OK
@@ -1216,5 +1223,125 @@ impl ICloudDiskService for CloudDiskService {
             }
             Err(ret) => ret,
         }
+    }
+
+    fn register_sync_folder_changes_with_events_inner(
+        &self,
+        sync_folder: &str,
+        operation_types: &[u64],
+        remote: &RemoteObj,
+    ) -> i32 {
+        info!(
+            "[register_sync_folder_changes_with_events_inner] sync_folder={}, operation_types_count={}",
+            @private(sync_folder), @public(operation_types.len()),
+        );
+        if operation_types.is_empty() {
+            error!("[RegisterSyncFolderChangesWithEvents] operation types is empty");
+            return E_INVALID_ARG;
+        }
+        // C++ OperationType::OPERATION_MAX = 8; SYNC_FOLDER_INVALID = 5.
+        const OPERATION_MAX: u64 = 8;
+        const SYNC_FOLDER_INVALID: u8 = 5;
+        let mut type_set: HashSet<u8> = HashSet::new();
+        for &t in operation_types {
+            if t >= OPERATION_MAX {
+                error!("[RegisterSyncFolderChangesWithEvents] invalid operation type={}", @public(t));
+                return E_INVALID_ARG;
+            }
+            type_set.insert(t as u8);
+        }
+        type_set.insert(SYNC_FOLDER_INVALID);
+        let user_id = utils::get_user_id();
+        let path =
+            match sync_folder_manager::path_to_physical_path(sync_folder, &user_id.to_string()) {
+                Ok(path) => path,
+                Err(ret) => return ret,
+            };
+        let bundle_name = match utils::get_caller_bundle_name() {
+            Ok(name) => name,
+            Err(ret) => {
+                error!("[RegisterSyncFolderChangesWithEvents] get bundle name failed, ret={}", @public(ret));
+                return E_TRY_AGAIN;
+            }
+        };
+        let index = sync_folder_manager::dentry_hash(path);
+        if !CloudDiskSyncFolder::get_instance()
+            .get_sync_folder_value_by_index(index)
+            .is_some_and(|folder| folder.bundle_name == bundle_name)
+        {
+            error!("[RegisterSyncFolderChangesWithEvents] sync folder not registered for caller, index={}", @public(index));
+            return E_SYNC_FOLDER_NOT_REGISTERED;
+        }
+        let callbacks = CloudDiskServiceCallbackManager::get_instance();
+        if !callbacks.register_sync_folder_map_with_events(
+            &bundle_name, index, remote, user_id, type_set,
+        ) {
+            return E_LISTENER_ALREADY_REGISTERED;
+        }
+        CloudDiskServiceSyncFolder::register_sync_folder_changes(user_id, index);
+        callbacks.add_callback(&bundle_name, remote);
+        info!("[RegisterSyncFolderChangesWithEvents] completed, user_id={}, index={}, bundle_name={}",
+            @public(user_id), @public(index), @private(&bundle_name));
+        E_OK
+    }
+
+    fn get_sync_folder_changes_with_events_inner(
+        &self,
+        sync_folder: &str,
+        count: u64,
+        start_usn: u64,
+        operation_types: &[u64],
+        result: &mut ChangesResult,
+    ) -> i32 {
+        info!(
+            "[get_sync_folder_changes_with_events_inner] sync_folder={}, count={}, start_usn={}, operation_types_count={}",
+            @private(sync_folder), @public(count), @public(start_usn), @public(operation_types.len()),
+        );
+        if count > GET_SYNC_FOLDER_CHANGE_MAX {
+            error!("[GetSyncFolderChangesWithEvents] invalid count={}", @public(count));
+            return E_INVALID_ARG;
+        }
+        if operation_types.is_empty() {
+            error!("[GetSyncFolderChangesWithEvents] operation types is empty");
+            return E_INVALID_ARG;
+        }
+        const OPERATION_MAX: u64 = 8;
+        const SYNC_FOLDER_INVALID: u8 = 5;
+        let mut type_set: HashSet<u8> = HashSet::new();
+        for &t in operation_types {
+            if t >= OPERATION_MAX {
+                error!("[GetSyncFolderChangesWithEvents] invalid operation type={}", @public(t));
+                return E_INVALID_ARG;
+            }
+            type_set.insert(t as u8);
+        }
+        type_set.insert(SYNC_FOLDER_INVALID);
+        let user_id = utils::get_user_id();
+        let path =
+            match sync_folder_manager::path_to_physical_path(sync_folder, &user_id.to_string()) {
+                Ok(path) => path,
+                Err(ret) => return ret,
+            };
+        let bundle_name = match utils::get_caller_bundle_name() {
+            Ok(name) => name,
+            Err(ret) => {
+                error!("[GetSyncFolderChangesWithEvents] get bundle name failed, ret={}", @public(ret));
+                return E_TRY_AGAIN;
+            }
+        };
+        let index = sync_folder_manager::dentry_hash(path);
+        if !CloudDiskSyncFolder::get_instance()
+            .get_sync_folder_value_by_index(index)
+            .is_some_and(|folder| folder.bundle_name == bundle_name)
+        {
+            error!("[GetSyncFolderChangesWithEvents] sync folder not registered for caller, index={}", @public(index));
+            return E_SYNC_FOLDER_NOT_REGISTERED;
+        }
+        let ret = CloudDiskServiceSyncFolder::get_sync_folder_changes_with_events(
+            user_id, index, start_usn, count, &type_set, result,
+        );
+        info!("[GetSyncFolderChangesWithEvents] completed, index={}, ret={}, count={}, next_usn={}, is_eof={}",
+            @public(index), @public(ret), @public(result.changes_data.len()), @public(result.next_usn), @public(result.is_eof));
+        ret
     }
 }

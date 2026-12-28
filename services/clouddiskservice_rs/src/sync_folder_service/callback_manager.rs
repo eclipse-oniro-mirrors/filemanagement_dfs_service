@@ -34,6 +34,8 @@ struct CallbackValue {
 struct IndexCallback {
     user_id: i32,
     callback: Arc<CloudDiskServiceCallbackProxy>,
+    is_with_events: bool,
+    operation_types: HashSet<u8>,
 }
 
 #[derive(Default)]
@@ -61,6 +63,33 @@ impl CloudDiskServiceCallbackManager {
         remote: &RemoteObj,
         user_id: i32,
     ) -> bool {
+        self.register_sync_folder_map_internal(
+            bundle_name, index, remote, user_id, false, HashSet::new(),
+        )
+    }
+
+    pub(crate) fn register_sync_folder_map_with_events(
+        &self,
+        bundle_name: &str,
+        index: u32,
+        remote: &RemoteObj,
+        user_id: i32,
+        operation_types: HashSet<u8>,
+    ) -> bool {
+        self.register_sync_folder_map_internal(
+            bundle_name, index, remote, user_id, true, operation_types,
+        )
+    }
+
+    fn register_sync_folder_map_internal(
+        &self,
+        bundle_name: &str,
+        index: u32,
+        remote: &RemoteObj,
+        user_id: i32,
+        is_with_events: bool,
+        operation_types: HashSet<u8>,
+    ) -> bool {
         let mut maps = self.maps.lock().unwrap_or_else(|err| err.into_inner());
         if maps.indices.contains_key(&index) {
             warn!("[RegisterSyncFolderMap] listener already registered, index={}", @public(index));
@@ -71,6 +100,8 @@ impl CloudDiskServiceCallbackManager {
             IndexCallback {
                 user_id,
                 callback: Arc::new(CloudDiskServiceCallbackProxy::new(remote)),
+                is_with_events,
+                operation_types,
             },
         );
         maps.apps
@@ -78,8 +109,8 @@ impl CloudDiskServiceCallbackManager {
             .or_default()
             .indices
             .insert(index);
-        info!("[RegisterSyncFolderMap] bundle_name={}, user_id={}, index={}",
-            @private(bundle_name), @public(user_id), @public(index));
+        info!("[RegisterSyncFolderMap] bundle_name={}, user_id={}, index={}, is_with_events={}",
+            @private(bundle_name), @public(user_id), @public(index), @public(is_with_events));
         true
     }
 
@@ -173,22 +204,41 @@ impl CloudDiskServiceCallbackManager {
     }
 
     pub(crate) fn on_change_data(&self, index: u32, changes: &[ChangeData]) {
-        let Some((callback, sandbox)) = self.callback_for_index(index) else {
+        let Some((callback, sandbox, is_with_events, operation_types)) = self.callback_for_index(index)
+        else {
             return;
         };
-        if let Err(err) = callback.on_change_data(&sandbox, changes) {
-            error!("[OnChangeData] callback failed, index={}, error={}", @public(index), @public(format!("{err:?}")));
+        if !is_with_events {
+            if let Err(err) = callback.on_change_data(&sandbox, changes) {
+                error!("[OnChangeData] callback failed, index={}, error={}", @public(index), @public(format!("{err:?}")));
+            }
+            return;
+        }
+        let filtered: Vec<_> = changes
+            .iter()
+            .filter(|cd| operation_types.contains(&cd.operation_type))
+            .cloned()
+            .collect();
+        if !filtered.is_empty() {
+            if let Err(err) = callback.on_change_data(&sandbox, &filtered) {
+                error!("[OnChangeData] callback failed, index={}, error={}", @public(index), @public(format!("{err:?}")));
+            }
         }
     }
 
     pub(super) fn callback_for_index(
         &self,
         index: u32,
-    ) -> Option<(Arc<CloudDiskServiceCallbackProxy>, String)> {
-        let (user_id, callback) = {
+    ) -> Option<(Arc<CloudDiskServiceCallbackProxy>, String, bool, HashSet<u8>)> {
+        let (user_id, callback, is_with_events, operation_types) = {
             let maps = self.maps.lock().unwrap_or_else(|err| err.into_inner());
             let entry = maps.indices.get(&index)?;
-            (entry.user_id, Arc::clone(&entry.callback))
+            (
+                entry.user_id,
+                Arc::clone(&entry.callback),
+                entry.is_with_events,
+                entry.operation_types.clone(),
+            )
         };
         let root = CloudDiskSyncFolder::get_instance().get_sync_folder_value_by_index(index)?;
         let sandbox = sync_folder_manager::path_to_sandbox_path_by_physical_path(
@@ -196,7 +246,7 @@ impl CloudDiskServiceCallbackManager {
             &user_id.to_string(),
         )
         .ok()?;
-        Some((callback, sandbox))
+        Some((callback, sandbox, is_with_events, operation_types))
     }
 
     pub(crate) fn clear_map(&self) {

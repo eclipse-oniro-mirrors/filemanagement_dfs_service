@@ -25,6 +25,8 @@ mod metafile;
 pub(crate) use callback_manager::CloudDiskServiceCallbackManager;
 pub(crate) use log_file::{CloudDiskServiceLogFile, LogFileMgr};
 
+use std::collections::HashSet;
+
 use crate::common::types::ChangesResult;
 
 pub(crate) struct CloudDiskServiceSyncFolder;
@@ -56,10 +58,21 @@ impl CloudDiskServiceSyncFolder {
         LogFileMgr::get_instance().parse_request(user_id, index, start, count, result)
     }
 
+    pub(crate) fn get_sync_folder_changes_with_events(
+        user_id: i32,
+        index: u32,
+        start: u64,
+        count: u64,
+        operation_types: &HashSet<u8>,
+        result: &mut ChangesResult,
+    ) -> i32 {
+        LogFileMgr::get_instance().parse_request_with_events(
+            user_id, index, start, count, operation_types, result,
+        )
+    }
+
     pub(crate) fn cloud_disk_service_clear_all() {
         info!("[CloudDiskServiceClearAll] clearing cached state");
-        // Rust metadata handles are scoped to cache operations; there is no
-        // separate MetaFileMgr cache to clear.
         LogFileMgr::get_instance().stop();
     }
 }
