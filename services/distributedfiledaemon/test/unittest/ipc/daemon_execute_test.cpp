@@ -167,12 +167,17 @@ HWTEST_F(DaemonExecuteTest, DaemonExecute_ExecutePushAsset_001, TestSize.Level1)
     assetObj->dstNetworkId_ = "test";
     DevslDispatcher::devslMap_.clear();
     DevslDispatcher::devslMap_.insert(make_pair("test", static_cast<int32_t>(SecurityLabel::S4)));
+
+    pushData = std::make_shared<PushAssetData>(userId, assetObj);
+    event = AppExecFwk::InnerEvent::Get(DEAMON_EXECUTE_PUSH_ASSET, pushData, 0);
+    daemonExecute_->ExecutePushAsset(event);
+
+    assetObj->uris_.push_back("test");
     pushData = std::make_shared<PushAssetData>(userId, assetObj);
     event = AppExecFwk::InnerEvent::Get(DEAMON_EXECUTE_PUSH_ASSET, pushData, 0);
     EXPECT_CALL(*softBusHandlerAssetMock_, AssetBind(_, _, _)).WillOnce(Return(-1));
     daemonExecute_->ExecutePushAsset(event);
 
-    assetObj->uris_.push_back("test");
     assetObj->srcBundleName_ = "srcBundleName_";
     pushData = std::make_shared<PushAssetData>(userId, assetObj);
     event = AppExecFwk::InnerEvent::Get(DEAMON_EXECUTE_PUSH_ASSET, pushData, 0);
