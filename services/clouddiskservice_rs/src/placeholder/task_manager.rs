@@ -16,7 +16,7 @@
 //! Provider hydration task queue, cancellation records and idle deadlines.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -114,6 +114,9 @@ struct Queue {
     // Only active tasks have idle deadlines. Pending tasks consume no fd or active slot.
     deadlines: HashMap<u64, Instant>,
     cancellations: VecDeque<Cancellation>,
+    // Sync-folder indices that are in the middle of unregister cleanup.
+    // New tasks for these indices are rejected until EndUnregisterSyncFolder.
+    unregistering_folders: HashSet<u32>,
     next_id: u64,
     next_order: u64,
     running: bool,
@@ -310,6 +313,10 @@ impl PlaceholderTaskManager {
             .callback(&target.bundle, target.key.index)?;
         let mut q = self.queue();
         if !q.running {
+            return Err(E_TRY_AGAIN);
+        }
+        // Reject tasks for a sync folder that is in the middle of unregister cleanup.
+        if q.unregistering_folders.contains(&target.key.index) {
             return Err(E_TRY_AGAIN);
         }
         // Unregister deactivates this exact entry before taking a snapshot of its tasks.
@@ -675,5 +682,44 @@ impl PlaceholderTaskManager {
 
     pub(crate) fn clear_cancellation_records(&self) {
         self.queue().cancellations.clear();
+    }
+
+    /// Inserts an unregistering marker for `sync_folder_index` and cancels all pending
+    /// or active tasks for that folder. New tasks are rejected until
+    /// [`end_unregister_sync_folder`] removes the marker.
+    pub(crate) fn begin_unregister_sync_folder(&self, sync_folder_index: u32) {
+        let tasks: Vec<_> = {
+            let mut q = self.queue();
+            q.unregistering_folders.insert(sync_folder_index);
+            q.tasks
+                .values()
+                .filter(|t| t.target.key.index == sync_folder_index)
+                .cloned()
+                .collect()
+        };
+        for task in tasks {
+            let mut phase = task.phase.lock().unwrap_or_else(|e| e.into_inner());
+            self.cancel_locked(
+                &task,
+                &mut phase,
+                PlaceholderTaskCancelReason::Unregister,
+                None,
+            );
+        }
+        info!(
+            "[PlaceholderTaskManager] begin unregister, index={}",
+            @public(sync_folder_index)
+        );
+    }
+
+    /// Removes the unregistering marker so new tasks can be created for the folder again.
+    pub(crate) fn end_unregister_sync_folder(&self, sync_folder_index: u32) {
+        self.queue()
+            .unregistering_folders
+            .remove(&sync_folder_index);
+        info!(
+            "[PlaceholderTaskManager] end unregister, index={}",
+            @public(sync_folder_index)
+        );
     }
 }

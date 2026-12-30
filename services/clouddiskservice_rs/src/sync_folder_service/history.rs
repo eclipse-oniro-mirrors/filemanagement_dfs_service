@@ -30,7 +30,7 @@ const PAGE_SIZE: usize = 4096;
 const PAGE_COUNT: u64 = 1024;
 const ENTRIES_PER_PAGE: u64 = 64;
 const ENTRY_SIZE: usize = 63;
-const LOG_CAPACITY: u64 = PAGE_COUNT * ENTRIES_PER_PAGE;
+pub(super) const LOG_CAPACITY: u64 = PAGE_COUNT * ENTRIES_PER_PAGE;
 const FILE_SIZE: u64 = (1 + PAGE_COUNT) * PAGE_SIZE as u64;
 const SUPERBLOCK_MAGIC: u32 = 0x4344_5342;
 const SUPERBLOCK_VERSION: u32 = 1;
@@ -45,6 +45,7 @@ pub(super) enum Operation {
     MoveTo = 3,
     CloseWrite = 4,
     CloseModify = 6,
+    FileOpen = 7,
 }
 
 pub(super) struct LogBlock {
@@ -162,6 +163,10 @@ impl History {
             @public(self.file.as_raw_fd()), @public(line), @public(timestamp), @public(operation as u8),
             @public(parent_inode), @public(position.group), @public(position.slot));
         Ok((line, timestamp))
+    }
+
+    pub(super) fn get_current_log_line(&self) -> u64 {
+        self.next_line.saturating_sub(1)
     }
 
     pub(super) fn get_start_line(&self) -> u64 {

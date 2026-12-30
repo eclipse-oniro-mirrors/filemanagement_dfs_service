@@ -65,7 +65,8 @@ impl Fanotify {
             | libc::FAN_MOVED_TO
             | libc::FAN_ONDIR
             | libc::FAN_CLOSE_WRITE
-            | libc::FAN_MODIFY;
+            | libc::FAN_MODIFY
+            | libc::FAN_OPEN;
         // SAFETY: The descriptors are live. A null pathname with this mount fd marks its filesystem.
         let result = unsafe {
             libc::fanotify_mark(

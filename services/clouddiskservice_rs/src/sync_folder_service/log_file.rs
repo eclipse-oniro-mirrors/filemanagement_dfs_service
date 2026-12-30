@@ -115,6 +115,22 @@ impl CloudDiskServiceLogFile {
         state.cache.get_sync_folder_changes(start, count, result)
     }
 
+    fn get_sync_folder_changes_with_events(
+        &self,
+        start: u64,
+        count: u64,
+        operation_types: &HashSet<u8>,
+        result: &mut ChangesResult,
+    ) -> i32 {
+        let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+        if !self.active.load(Ordering::Acquire) {
+            return libc::ECANCELED;
+        }
+        state
+            .cache
+            .get_sync_folder_changes_with_events(start, count, operation_types, result)
+    }
+
     fn with_cache<T>(
         &self,
         action: impl FnOnce(&mut FolderCache, &Path) -> io::Result<T>,
@@ -167,7 +183,7 @@ impl CloudDiskServiceLogFile {
     }
 
     pub(crate) fn notify_sync_folder_invalid(&self) {
-        let Some((callback, sandbox)) =
+        let Some((callback, sandbox, _, _)) =
             CloudDiskServiceCallbackManager::get_instance().callback_for_index(self.index)
         else {
             return;
@@ -300,6 +316,12 @@ impl CloudDiskServiceLogFile {
     pub(crate) fn record_close_write(&self, path: &Path, modified: bool) {
         if let Err(err) = self.with_cache(|cache, root| cache.close_write(root, path, modified)) {
             self.log_error("event_close_write", path, &err);
+        }
+    }
+
+    pub(crate) fn record_open(&self, path: &Path) {
+        if let Err(err) = self.with_cache(|cache, root| cache.file_open(root, path)) {
+            self.log_error("event_file_open", path, &err);
         }
     }
 
@@ -506,6 +528,24 @@ impl LogFileMgr {
             return libc::EIO;
         };
         file.get_sync_folder_changes(start, count, result)
+    }
+
+    pub(crate) fn parse_request_with_events(
+        &self,
+        user_id: i32,
+        index: u32,
+        start: u64,
+        count: u64,
+        operation_types: &HashSet<u8>,
+        result: &mut ChangesResult,
+    ) -> i32 {
+        info!("[ParseRequestWithEvents] user_id={}, index={}, start={}, count={}",
+            @public(user_id), @public(index), @public(start), @public(count));
+        let Some(file) = self.get_log_file(user_id, index) else {
+            error!("[ParseRequestWithEvents] log file unavailable, user_id={}, index={}", @public(user_id), @public(index));
+            return libc::EIO;
+        };
+        file.get_sync_folder_changes_with_events(start, count, operation_types, result)
     }
 
     pub(crate) fn unregister_sync_folder_changes(&self, user_id: i32, index: u32) {

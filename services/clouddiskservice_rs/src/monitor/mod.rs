@@ -220,6 +220,12 @@ impl TrackedPath {
         }
     }
 
+    fn open(&self) {
+        if !self.is_root() {
+            self.file.record_open(&self.path);
+        }
+    }
+
     fn remove(&self, running: &AtomicBool) {
         if !self.is_root() {
             self.file.record_delete(&self.path);
@@ -267,6 +273,13 @@ struct Changes {
 
 impl Changes {
     fn process(&mut self, mask: u64, tracked: Option<TrackedPath>, running: &AtomicBool) {
+        // Resolving a directory open can trigger another FAN_OPEN on the same directory;
+        // skip FAN_OPEN|FAN_ONDIR like the C++ EventProcess.
+        if mask & libc::FAN_OPEN != 0 && mask & libc::FAN_ONDIR == 0 {
+            if let Some(item) = tracked {
+                item.open();
+            }
+        }
         if mask & libc::FAN_CREATE != 0 {
             if let Some(item) = tracked {
                 item.create();

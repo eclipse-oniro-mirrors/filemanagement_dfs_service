@@ -101,6 +101,58 @@ impl FolderCache {
         ret
     }
 
+    // C++ LogFileMgr::PraseRequestWithEvents: scan forward until count matching
+    // entries are collected or the log ends, skipping non-matching operation types.
+    pub(super) fn get_sync_folder_changes_with_events(
+        &self,
+        start: u64,
+        count: u64,
+        operation_types: &HashSet<u8>,
+        result: &mut ChangesResult,
+    ) -> i32 {
+        let start_line = if start == 0 {
+            self.history.get_start_line()
+        } else {
+            start
+        };
+        let current_line = self.history.get_current_log_line();
+        if start_line > current_line {
+            error!("[ParseRequestWithEvents] start out of range, start={}, current={}",
+                @public(start_line), @public(current_line));
+            return crate::common::error_codes::E_INVALID_CHANGE_SEQUENCE;
+        }
+        let mut ret = E_OK;
+        let mut last_parent = None;
+        let mut line = start_line;
+        let mut scanned = 0u64;
+        let max_scan = LOG_CAPACITY;
+        while result.changes_data.len() < count as usize && scanned < max_scan {
+            match self.parse_log(line, &mut last_parent) {
+                Ok(Some(change)) => {
+                    if operation_types.contains(&change.operation_type) {
+                        result.changes_data.push(change);
+                    }
+                    ret = E_OK;
+                }
+                Ok(None) => {
+                    result.is_eof = true;
+                    result.next_usn = line;
+                    return E_OK;
+                }
+                Err(error) => {
+                    error!("[ParseRequestWithEvents] failed, line={}, ret={}", @public(line), @public(error));
+                    ret = error;
+                }
+            }
+            line += 1;
+            scanned += 1;
+        }
+        if ret == E_OK {
+            result.next_usn = line;
+        }
+        ret
+    }
+
     fn parse_log(
         &self,
         line: u64,
@@ -256,6 +308,14 @@ impl FolderCache {
             self.append_change(root, path, &parent, &dentry, Operation::CloseModify)?;
         }
         self.append_change(root, path, &parent, &dentry, Operation::CloseWrite)
+    }
+
+    pub(super) fn file_open(&mut self, root: &Path, path: &Path) -> io::Result<()> {
+        let stat = fs::metadata(path)?;
+        let (parent, name) = self.parent_and_name(root, path, None)?;
+        let hash = sync_folder_manager::dentry_hash(name);
+        let dentry = parent.meta.update(name, hash, &stat)?;
+        self.append_change(root, path, &parent, &dentry, Operation::FileOpen)
     }
 
     fn parent_and_name<'a>(

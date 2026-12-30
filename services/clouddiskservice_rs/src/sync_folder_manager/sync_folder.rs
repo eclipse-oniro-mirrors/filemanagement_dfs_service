@@ -81,6 +81,30 @@ impl CloudDiskSyncFolder {
             .cloned()
     }
 
+    pub(crate) fn check_sync_folder(&self, index: u32) -> bool {
+        self.sync_folders
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .contains_key(&index)
+    }
+
+    pub(crate) fn get_sync_folder_by_index(&self, index: u32) -> Option<String> {
+        self.sync_folders
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .get(&index)
+            .map(|value| value.path.clone())
+    }
+
+    pub(crate) fn get_index_by_sync_folder(&self, path: &str) -> Option<u32> {
+        self.sync_folders
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .iter()
+            .find(|(_, value)| value.path == path)
+            .map(|(index, _)| *index)
+    }
+
     pub(crate) fn clear_map(&self) {
         self.sync_folders
             .lock()
