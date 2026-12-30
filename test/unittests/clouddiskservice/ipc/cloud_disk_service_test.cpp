@@ -2692,11 +2692,9 @@ HWTEST_F(CloudDiskServiceTest, UpdatePlaceholderInner_Success_005, TestSize.Leve
             struct SyncFolderValue syncFolderValue = {"com.ohos.test", testFile};
             CloudDiskSyncFolder::GetInstance().AddSyncFolder(syncFolderIndex, syncFolderValue);
 
-#ifdef SUPPORT_CLOUD_DISK_SERVICE
             EXPECT_CALL(*dfsuAccessToken_, GetUserId()).WillOnce(Return(100));
             EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_))
                 .WillOnce(DoAll(SetArgReferee<0>("com.ohos.test"), Return(E_OK)));
-#endif
             uint32_t ret = cloudDiskService_->UpdatePlaceholderInner(syncFolder, testFile, metaData);
             CloudDiskSyncFolder::GetInstance().DeleteSyncFolder(syncFolderIndex);
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
@@ -2738,11 +2736,9 @@ HWTEST_F(CloudDiskServiceTest, UpdatePlaceholderInner_UpdateFail_006, TestSize.L
             struct SyncFolderValue syncFolderValue = {"com.ohos.test", testFile};
             CloudDiskSyncFolder::GetInstance().AddSyncFolder(syncFolderIndex, syncFolderValue);
 
-#ifdef SUPPORT_CLOUD_DISK_SERVICE
             EXPECT_CALL(*dfsuAccessToken_, GetUserId()).WillOnce(Return(100));
             EXPECT_CALL(*dfsuAccessToken_, GetCallerBundleName(_))
                 .WillOnce(DoAll(SetArgReferee<0>("com.ohos.test"), Return(E_OK)));
-#endif
             uint32_t ret = cloudDiskService_->UpdatePlaceholderInner(syncFolder, testFile, metaData);
             CloudDiskSyncFolder::GetInstance().DeleteSyncFolder(syncFolderIndex);
 #ifdef SUPPORT_CLOUD_DISK_SERVICE
