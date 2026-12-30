@@ -24,6 +24,7 @@
 #include "cloud_sync_manager.h"
 #include "dfs_error.h"
 #include "dfsu_access_token_helper.h"
+#include "emulator_api_guard.h"
 #include "filemgmt_libn.h"
 #include "n_napi.h"
 #include "utils_log.h"
@@ -83,6 +84,7 @@ napi_value CloudFileDownloadNapi::Constructor(napi_env env, napi_callback_info i
     return funcArg.GetThisVar();
 }
 
+#ifndef EMULATOR_TARGET_PLATFORM
 static std::shared_ptr<CloudDownloadCallbackImplNapi> GetCallbackImpl(napi_env env, NFuncArg &funcArg, bool isInit)
 {
     auto downloadEntity = NClass::GetEntityOf<DownloadEntity>(env, funcArg.GetThisVar());
@@ -283,6 +285,31 @@ napi_value CloudFileDownloadNapi::Stop(napi_env env, napi_callback_info info)
     auto asyncWork = GetPromiseOrCallBackWork(env, funcArg, static_cast<size_t>(NARG_CNT::TWO), taskName);
     return asyncWork == nullptr ? nullptr : asyncWork->Schedule(procedureName, cbExec, cbCompl).val_;
 }
+#else
+napi_value CloudFileDownloadNapi::Start(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileDownloadNapi::On(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileDownloadNapi::Off(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileDownloadNapi::Stop(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+#endif
 
 bool CloudFileDownloadNapi::ToExport(std::vector<napi_property_descriptor> props)
 {

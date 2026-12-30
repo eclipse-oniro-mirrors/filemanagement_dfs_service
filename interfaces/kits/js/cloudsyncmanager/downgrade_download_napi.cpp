@@ -22,23 +22,12 @@
 #include "cloud_sync_manager.h"
 #include "dfs_error.h"
 #include "dfsu_access_token_helper.h"
+#include "emulator_api_guard.h"
 #include "utils_log.h"
 
 namespace OHOS::FileManagement::CloudSync {
 using namespace FileManagement::LibN;
 using namespace std;
-static int32_t CheckPermissions(const string &permission, bool isSystemApp)
-{
-    if (!permission.empty() && !DfsuAccessTokenHelper::CheckCallerPermission(permission)) {
-        LOGE("permission denied");
-        return E_PERMISSION_DENIED;
-    }
-    if (isSystemApp && !DfsuAccessTokenHelper::IsSystemApp()) {
-        LOGE("caller hap is not system hap");
-        return E_PERMISSION_SYSTEM;
-    }
-    return E_OK;
-}
 
 DowngradeDlCallbackImpl::~DowngradeDlCallbackImpl()
 {
@@ -246,36 +235,6 @@ void DowngradeDlCallbackImpl::OnTransferProcess(const DowngradeTfProgress &progr
     }
 }
 
-napi_value DowngradeDownloadNapi::Constructor(napi_env env, napi_callback_info info)
-{
-    NFuncArg funcArg(env, info);
-    if (!funcArg.InitArgs(NARG_CNT::ONE)) {
-        LOGE("Start Number of arguments unmatched");
-        NError(EINVAL).ThrowErr(env);
-        return nullptr;
-    }
-    int32_t ret = CheckPermissions(PERM_CLOUD_SYNC_MANAGER, true);
-    if (ret != E_OK) {
-        NError(Convert2JsErrNum(ret)).ThrowErr(env);
-        return nullptr;
-    }
-    auto [succ, bundle, ignore] = NVal(env, funcArg[NARG_POS::FIRST]).ToUTF8String();
-    std::string bundleName(bundle.get());
-    if (!succ || bundleName.empty()) {
-        LOGE("Failed to get bundleName.");
-        NError(EINVAL).ThrowErr(env);
-        return nullptr;
-    }
-    auto downgradeEntity = make_unique<DowngradeEntity>(bundleName);
-    if (!NClass::SetEntityFor<DowngradeEntity>(env, funcArg.GetThisVar(), move(downgradeEntity))) {
-        LOGE("Failed to set file cache entity.");
-        NError(EINVAL).ThrowErr(env);
-        return nullptr;
-    }
-
-    return funcArg.GetThisVar();
-}
-
 bool DowngradeDownloadNapi::ToExport(std::vector<napi_property_descriptor> props)
 {
     std::string className = GetClassName();
@@ -306,6 +265,50 @@ bool DowngradeDownloadNapi::Export()
     };
 
     return ToExport(props);
+}
+
+#ifndef EMULATOR_TARGET_PLATFORM
+static int32_t CheckPermissions(const string &permission, bool isSystemApp)
+{
+    if (!permission.empty() && !DfsuAccessTokenHelper::CheckCallerPermission(permission)) {
+        LOGE("permission denied");
+        return E_PERMISSION_DENIED;
+    }
+    if (isSystemApp && !DfsuAccessTokenHelper::IsSystemApp()) {
+        LOGE("caller hap is not system hap");
+        return E_PERMISSION_SYSTEM;
+    }
+    return E_OK;
+}
+
+napi_value DowngradeDownloadNapi::Constructor(napi_env env, napi_callback_info info)
+{
+    NFuncArg funcArg(env, info);
+    if (!funcArg.InitArgs(NARG_CNT::ONE)) {
+        LOGE("Start Number of arguments unmatched");
+        NError(EINVAL).ThrowErr(env);
+        return nullptr;
+    }
+    int32_t ret = CheckPermissions(PERM_CLOUD_SYNC_MANAGER, true);
+    if (ret != E_OK) {
+        NError(Convert2JsErrNum(ret)).ThrowErr(env);
+        return nullptr;
+    }
+    auto [succ, bundle, ignore] = NVal(env, funcArg[NARG_POS::FIRST]).ToUTF8String();
+    std::string bundleName(bundle.get());
+    if (!succ || bundleName.empty()) {
+        LOGE("Failed to get bundleName.");
+        NError(EINVAL).ThrowErr(env);
+        return nullptr;
+    }
+    auto downgradeEntity = make_unique<DowngradeEntity>(bundleName);
+    if (!NClass::SetEntityFor<DowngradeEntity>(env, funcArg.GetThisVar(), move(downgradeEntity))) {
+        LOGE("Failed to set file cache entity.");
+        NError(EINVAL).ThrowErr(env);
+        return nullptr;
+    }
+
+    return funcArg.GetThisVar();
 }
 
 napi_value DowngradeDownloadNapi::StartDownload(napi_env env, napi_callback_info info)
@@ -507,6 +510,37 @@ napi_value DowngradeDownloadNapi::GetCloudFileInfo(napi_env env, napi_callback_i
     auto asyncWork = GetPromiseOrCallBackWork(env, funcArg, static_cast<size_t>(NARG_CNT::ONE), taskName);
     return asyncWork == nullptr ? nullptr : asyncWork->Schedule(procedureName, cbExec, cbCompl).val_;
 }
+#else
+napi_value DowngradeDownloadNapi::Constructor(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value DowngradeDownloadNapi::StartDownload(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value DowngradeDownloadNapi::StopDownload(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value DowngradeDownloadNapi::StartTransfer(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value DowngradeDownloadNapi::GetCloudFileInfo(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+#endif
 
 string DowngradeDownloadNapi::GetClassName()
 {

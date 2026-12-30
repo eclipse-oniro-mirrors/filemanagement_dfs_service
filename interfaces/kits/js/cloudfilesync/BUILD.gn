@@ -29,6 +29,7 @@ config("optimize-size") {
 ohos_shared_library("cloudsync") {
   shlib_type = "napi"
   branch_protector_ret = "pac_ret"
+  include_dirs = ["//foundation/filemanagement/dfs_service/interfaces/kits/js"]
   configs = [ ":optimize-size" ]
   sanitize = {
     integer_overflow = true
@@ -79,6 +80,9 @@ ohos_shared_library("cloudsync") {
     defines += [ "SUPPORT_WATCH_LITE" ]
   }
 
+  if (is_emulator) {
+    defines += [ "EMULATOR_TARGET_PLATFORM" ]
+  }
   if (cloud_hiviewdfx_api_metrics_enable) {
     defines += [ "ENABLE_API_METRICS" ]
     external_deps += [

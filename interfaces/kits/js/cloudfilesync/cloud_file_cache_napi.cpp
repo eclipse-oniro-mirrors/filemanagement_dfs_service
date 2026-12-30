@@ -25,6 +25,7 @@
 #include "cloud_metrics.h"
 #include "cloud_sync_manager.h"
 #include "dfs_error.h"
+#include "emulator_api_guard.h"
 #include "multi_download_progress_napi.h"
 #include "n_error.h"
 #include "register_callback_manager_napi.h"
@@ -116,7 +117,7 @@ napi_value CloudFileCacheNapi::Constructor(napi_env env, napi_callback_info info
 
         LOGD("Constructor, bundleName:%{public}s.", fileCacheEntity->bundleName.c_str());
     }
-    
+
     if (!NClass::SetEntityFor<FileCacheEntity>(env, funcArg.GetThisVar(), move(fileCacheEntity))) {
         LOGE("Failed to set file cache entity.");
         NError(JsErrCode::E_INNER_FAILED).ThrowErr(env);
@@ -145,6 +146,39 @@ bool CloudFileCacheNapi::ToExport(std::vector<napi_property_descriptor> props)
     return exports_.AddProp(className, classValue);
 }
 
+bool CloudFileCacheNapi::Export()
+{
+#ifndef SUPPORT_WATCH_LITE
+    std::vector<napi_property_descriptor> props = {
+        NVal::DeclareNapiFunction("on", CloudFileCacheNapi::On),
+        NVal::DeclareNapiFunction("off", CloudFileCacheNapi::Off),
+        NVal::DeclareNapiFunction("start", CloudFileCacheNapi::StartFileCache),
+        NVal::DeclareNapiFunction("startBatch", CloudFileCacheNapi::StartBatchFileCache),
+        NVal::DeclareNapiFunction("stop", CloudFileCacheNapi::StopFileCache),
+        NVal::DeclareNapiFunction("stopBatch", CloudFileCacheNapi::StopBatchFileCache),
+        NVal::DeclareNapiFunction("cleanCache", CloudFileCacheNapi::CleanCloudFileCache),
+        NVal::DeclareNapiFunction("cleanFileCache", CloudFileCacheNapi::CleanFileCache),
+        NVal::DeclareNapiFunction("getDownloadList", CloudFileCacheNapi::GetDownloadList),
+        NVal::DeclareNapiFunction("cleanAllFileCache", CloudFileCacheNapi::CleanAllFileCache),
+        NVal::DeclareNapiFunction("getCachedTotalSize", CloudFileCacheNapi::GetCachedTotalSize),
+    };
+#else
+    std::vector<napi_property_descriptor> props = {
+        NVal::DeclareNapiFunction("on", CloudFileCacheNapi::OnForWatch),
+        NVal::DeclareNapiFunction("off", CloudFileCacheNapi::OffForWatch),
+        NVal::DeclareNapiFunction("start", CloudFileCacheNapi::StartFileCacheForWatch),
+        NVal::DeclareNapiFunction("startBatch", CloudFileCacheNapi::StartBatchFileCacheForWatch),
+        NVal::DeclareNapiFunction("stop", CloudFileCacheNapi::StopFileCacheForWatch),
+        NVal::DeclareNapiFunction("stopBatch", CloudFileCacheNapi::StopBatchFileCacheForWatch),
+        NVal::DeclareNapiFunction("cleanCache", CloudFileCacheNapi::CleanCloudFileCacheForWatch),
+        NVal::DeclareNapiFunction("cleanFileCache", CloudFileCacheNapi::CleanFileCacheForWatch),
+    };
+#endif
+
+    return ToExport(props);
+}
+
+#ifndef EMULATOR_TARGET_PLATFORM
 napi_value CloudFileCacheNapi::CleanCloudFileCache(napi_env env, napi_callback_info info)
 {
     LOGI("CleanCache start");
@@ -270,38 +304,6 @@ napi_value CloudFileCacheNapi::GetCachedTotalSize(napi_env env, napi_callback_in
         return nullptr;
     }
     return NVal::CreateInt64(env, totalSize).val_;
-}
-
-bool CloudFileCacheNapi::Export()
-{
-#ifndef SUPPORT_WATCH_LITE
-    std::vector<napi_property_descriptor> props = {
-        NVal::DeclareNapiFunction("on", CloudFileCacheNapi::On),
-        NVal::DeclareNapiFunction("off", CloudFileCacheNapi::Off),
-        NVal::DeclareNapiFunction("start", CloudFileCacheNapi::StartFileCache),
-        NVal::DeclareNapiFunction("startBatch", CloudFileCacheNapi::StartBatchFileCache),
-        NVal::DeclareNapiFunction("stop", CloudFileCacheNapi::StopFileCache),
-        NVal::DeclareNapiFunction("stopBatch", CloudFileCacheNapi::StopBatchFileCache),
-        NVal::DeclareNapiFunction("cleanCache", CloudFileCacheNapi::CleanCloudFileCache),
-        NVal::DeclareNapiFunction("cleanFileCache", CloudFileCacheNapi::CleanFileCache),
-        NVal::DeclareNapiFunction("getDownloadList", CloudFileCacheNapi::GetDownloadList),
-        NVal::DeclareNapiFunction("cleanAllFileCache", CloudFileCacheNapi::CleanAllFileCache),
-        NVal::DeclareNapiFunction("getCachedTotalSize", CloudFileCacheNapi::GetCachedTotalSize),
-    };
-#else
-    std::vector<napi_property_descriptor> props = {
-        NVal::DeclareNapiFunction("on", CloudFileCacheNapi::OnForWatch),
-        NVal::DeclareNapiFunction("off", CloudFileCacheNapi::OffForWatch),
-        NVal::DeclareNapiFunction("start", CloudFileCacheNapi::StartFileCacheForWatch),
-        NVal::DeclareNapiFunction("startBatch", CloudFileCacheNapi::StartBatchFileCacheForWatch),
-        NVal::DeclareNapiFunction("stop", CloudFileCacheNapi::StopFileCacheForWatch),
-        NVal::DeclareNapiFunction("stopBatch", CloudFileCacheNapi::StopBatchFileCacheForWatch),
-        NVal::DeclareNapiFunction("cleanCache", CloudFileCacheNapi::CleanCloudFileCacheForWatch),
-        NVal::DeclareNapiFunction("cleanFileCache", CloudFileCacheNapi::CleanFileCacheForWatch),
-    };
-#endif
-
-    return ToExport(props);
 }
 
 static std::shared_ptr<CloudFileCacheCallbackImplNapi> GetCallbackImpl(napi_env env, NFuncArg &funcArg,
@@ -797,6 +799,121 @@ napi_value CloudFileCacheNapi::CleanFileCacheForWatch(napi_env env, napi_callbac
     LOGD("Start CleanFileCacheForWatch in napi");
     return nullptr;
 }
+#else
+napi_value CloudFileCacheNapi::CleanCloudFileCache(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::CleanFileCache(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::CleanAllFileCache(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::GetCachedTotalSize(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::StartFileCache(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::StopFileCache(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::StartBatchFileCache(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::GetDownloadList(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::StopBatchFileCache(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::On(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::Off(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::OnForWatch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::OffForWatch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::StartBatchFileCacheForWatch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::StopBatchFileCacheForWatch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::StartFileCacheForWatch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::StopFileCacheForWatch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::CleanCloudFileCacheForWatch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value CloudFileCacheNapi::CleanFileCacheForWatch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+#endif
 
 string CloudFileCacheNapi::GetClassName()
 {

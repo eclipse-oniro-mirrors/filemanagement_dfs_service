@@ -30,12 +30,14 @@
 #include "cloud_sync_common.h"
 #include "cloud_sync_manager.h"
 #include "dfs_error.h"
+#include "emulator_api_guard.h"
 #include "utils_log.h"
 #include "async_work.h"
 
 namespace OHOS::FileManagement::CloudSync {
 using namespace FileManagement::LibN;
 using namespace std;
+#ifndef EMULATOR_TARGET_PLATFORM
 static constexpr uint32_t BUNDLES_MAX_SIZE = 20;
 
 namespace {
@@ -795,5 +797,66 @@ napi_value OffCheckTrigger(napi_env env, napi_callback_info info)
     }
     return UnRegisterAllCheckTriggerCallbacks(env);
 }
+#else
+napi_value ChangeAppCloudSwitch(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value Clean(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value NotifyDataChange(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value EnableCloud(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value DisableCloud(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value GetBundlesLocalFilePresentStatus(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value GetDowngradeDownloadTaskState(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value TriggerCloudCheck(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value OnCheckTrigger(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value OffCheckTrigger(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+#endif
 
 } // namespace OHOS::FileManagement::CloudSync

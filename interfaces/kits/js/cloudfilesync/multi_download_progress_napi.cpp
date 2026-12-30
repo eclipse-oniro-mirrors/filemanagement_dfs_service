@@ -18,6 +18,7 @@
 #include "cloud_sync_common.h"
 #include "dfs_error.h"
 #include "download_progress_napi.h"
+#include "emulator_api_guard.h"
 #include "utils_log.h"
 
 namespace OHOS::FileManagement::CloudSync {
@@ -35,6 +36,7 @@ napi_value MultiDlProgressNapi::Constructor(napi_env env, napi_callback_info inf
     return funcArg.GetThisVar();
 }
 
+#ifndef EMULATOR_TARGET_PLATFORM
 napi_value MultiDlProgressNapi::GetStatus(napi_env env, napi_callback_info info)
 {
     NFuncArg funcArg(env, info);
@@ -231,6 +233,67 @@ napi_value MultiDlProgressNapi::GetDownloadedFileList(napi_env env, napi_callbac
 
     return res;
 }
+#else
+napi_value MultiDlProgressNapi::GetStatus(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetTaskId(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetDownloadedNum(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetFailedNum(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetTotalNum(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetDownloadedSize(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetTotalSize(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetErrorType(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetFailedFileList(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+
+napi_value MultiDlProgressNapi::GetDownloadedFileList(napi_env env, napi_callback_info info)
+{
+    ThrowEmulatorNotSupported(env);
+    return nullptr;
+}
+#endif
 
 std::string MultiDlProgressNapi::GetClassName()
 {
