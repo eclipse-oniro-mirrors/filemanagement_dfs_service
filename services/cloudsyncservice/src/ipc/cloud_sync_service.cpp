@@ -1152,21 +1152,21 @@ static bool NeedStopBeforeStart(const std::string &extraData)
     }
 
     auto dataJson = nlohmann::json::parse(extraDataJson["data"].get<std::string>(), nullptr, false);
-    if (dataJson.is_discarded() || !dataJson.contains("databaseScopes") ||
-        !dataJson["databaseScopes"].is_string()) {
-        LOGI("NeedStopBeforeStart parse databaseScopes failed, skip stop before start");
+    if (dataJson.is_discarded() || !dataJson.contains("collections") ||
+        !dataJson["collections"].is_string()) {
+        LOGI("NeedStopBeforeStart parse collections failed, skip stop before start");
         return false;
     }
 
-    auto scopesJson = nlohmann::json::parse(dataJson["databaseScopes"].get<std::string>(), nullptr, false);
-    if (scopesJson.is_discarded() || !scopesJson.is_array()) {
-        LOGI("NeedStopBeforeStart parse databaseScopes array failed, skip stop before start");
+    auto collectionsJson = nlohmann::json::parse(dataJson["collections"].get<std::string>(), nullptr, false);
+    if (collectionsJson.is_discarded() || !collectionsJson.is_array()) {
+        LOGI("NeedStopBeforeStart parse collections array failed, skip stop before start");
         return false;
     }
 
-    for (const auto &scope : scopesJson) {
-        if (scope.is_string() && (scope == "private" || scope == "shared")) {
-            LOGI("NeedStopBeforeStart hit shared scope, need stop sync before start");
+    for (const auto &collection : collectionsJson) {
+        if (collection.is_string() && collection == "share") {
+            LOGI("NeedStopBeforeStart hit share collection, need stop sync before start");
             return true;
         }
     }

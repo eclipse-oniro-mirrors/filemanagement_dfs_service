@@ -16,7 +16,7 @@
 #include "os_account_manager_mock_ext.h"
 
 namespace OHOS {
-ErrCode AccountSA::OsAccountManager::GetOsAccountType(int32_t userId, OsAccountType &accountType)
+ErrCode AccountSA::OsAccountManager::GetOsAccountType(int32_t userId, AccountSA::OsAccountType &accountType)
 {
     if (OsAccountManagerMethod::osMethod_ == nullptr) {
         return 0;
