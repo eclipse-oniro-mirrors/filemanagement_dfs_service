@@ -2715,7 +2715,7 @@ HWTEST_F(CloudDiskServiceTest, UpdatePlaceholderInner_Success_005, TestSize.Leve
  * @tc.name: UpdatePlaceholderInner_UpdateFail_006
  * @tc.desc: Verify UpdatePlaceholderInner when UpdatePlaceholderAttr fails
  * @tc.type: FUNC
- * @tc.require: NA1
+ * @tc.require: NA
  */
 HWTEST_F(CloudDiskServiceTest, UpdatePlaceholderInner_UpdateFail_006, TestSize.Level1)
 {
